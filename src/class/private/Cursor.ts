@@ -1,6 +1,12 @@
-import { Cursor as ICursor, CursorOpenOptions, FieldInfo, QueryCompletion, SqlStatement } from "@/interface/Query.ts";
+import {
+  Cursor as ICursor,
+  CursorOpenOptions,
+  FieldInfo,
+  QueryCompletion,
+  SqlStatement,
+  QueryOptionsWithDecoder,
+} from "@/interface/Query.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
-import { QueryOptionsWithDecoder } from "@/interface/Query/_internal.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { StatementPortal } from "@/protocol.ts";

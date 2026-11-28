@@ -6,8 +6,8 @@ import type {
   SqlStatement,
   Transaction as ITransaction,
   TransactionMode,
+  QueryOptionsWithDecoder,
 } from "@/interface/Query.ts";
-import { QueryOptionsWithDecoder } from "@/interface/Query/_internal.ts";
 import { GetPgSession, relatedQuery } from "./QueryFunction.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";

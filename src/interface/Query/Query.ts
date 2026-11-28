@@ -1,7 +1,11 @@
 import { TypedSqlStatement } from "@/class/PreparedStatement.ts";
-import type { MultipleQueryReader, QueryReader } from "./QueryReader.ts";
+import type { FieldInfo, MultipleQueryReader, QueryReader } from "./QueryReader.ts";
 import type { SqlStatement, SqlStatements } from "./QueryStatement.ts";
-import type { QueryCommonOptions, QueryOptionsWithDecoder } from "./_internal.ts";
+import { PgColumnDataDecoder } from "../pg_data_decoder.ts";
+
+export interface QueryOptionsWithDecoder {
+  getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
+}
 
 /**
  * 扩展查询的解码选项。
@@ -9,7 +13,12 @@ import type { QueryCommonOptions, QueryOptionsWithDecoder } from "./_internal.ts
  * @public
  * @since 0.3.0
  */
-export type QueryOptions = QueryCommonOptions;
+export type QueryOptions = {
+  /**
+   * @since 0.3.0
+   */
+  onNotice?: (info: { notice: string }) => void;
+};
 
 /**
  * 支持扩展查询的操作。

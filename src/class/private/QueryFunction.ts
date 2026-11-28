@@ -1,5 +1,4 @@
-import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
-import { QueryOptionsWithDecoder } from "@/interface/Query/_internal.ts";
+import { QueryOptions, SqlStatement, QueryOptionsWithDecoder } from "@/interface/Query.ts";
 import type { QueryReader as IQueryReader } from "@/interface/Query.ts";
 import QueryReader from "./QueryReader.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";

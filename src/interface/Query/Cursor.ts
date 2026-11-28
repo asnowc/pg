@@ -1,9 +1,9 @@
 import type { SqlStatement } from "./QueryStatement.ts";
 import type { FieldInfo, QueryCompletion } from "./QueryReader.ts";
-import type { QueryCommonOptions, QueryOptionsWithDecoder } from "./_internal.ts";
 import { TypedSqlStatement } from "@/class.ts";
+import { QueryOptions, QueryOptionsWithDecoder } from "./Query.ts";
 /** @public */
-export type CursorOpenOptions = QueryCommonOptions;
+export type CursorOpenOptions = QueryOptions;
 
 /** @public */
 export type CursorQueryOperation = {

@@ -12,9 +12,9 @@ import type {
   Transaction as ITransaction,
   TransactionMode,
   TransactionQueryOperation,
+  QueryOptionsWithDecoder,
 } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "@/class/PreparedStatement.ts";
-import { QueryOptionsWithDecoder } from "@/interface/Query/_internal.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import Transaction from "./private/Transaction.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";

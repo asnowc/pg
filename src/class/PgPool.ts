@@ -13,9 +13,9 @@ import {
   TransactionQueryOperation,
   MultipleQueryReader as IMultipleQueryReader,
   SqlStatements,
+  QueryOptionsWithDecoder,
 } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "./PreparedStatement.ts";
-import { QueryOptionsWithDecoder } from "@/interface/Query/_internal.ts";
 import {
   checkOptions,
   checkTimeout,

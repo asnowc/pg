@@ -1,12 +1,12 @@
 import { TypedSqlStatement } from "@/class.ts";
 import type { SqlStatement } from "./QueryStatement.ts";
-import type { QueryCommonOptions } from "./_internal.ts";
+import { QueryOptions } from "./Query.ts";
 
 /** @public */
-export type CopyFromOptions = QueryCommonOptions;
+export type CopyFromOptions = QueryOptions;
 
 /** @public */
-export type CopyToOptions = QueryCommonOptions;
+export type CopyToOptions = QueryOptions;
 
 /** @public */
 export type CopyQueryOperation = {
