@@ -79,8 +79,8 @@ const rule = {
       privateDirectory: "Private directory '{{target}}' may only be referenced by files in its parent directory.",
     },
   },
-  create(context) {
-    const ignoredImports = compileIgnorePatterns(context.options[0]);
+  createOnce(context) {
+    let ignoredImports;
 
     /** @param {import("@oxlint/plugins").ESTree.StringLiteral} source */
     function check(source) {
@@ -101,6 +101,9 @@ const rule = {
     }
 
     return {
+      before() {
+        ignoredImports = compileIgnorePatterns(context.options[0]);
+      },
       ImportDeclaration(node) {
         const source = node.source;
         if (/(^\w+$)|(^\w+:)/.test(source.value)) return;
