@@ -34,7 +34,7 @@ test("借用连接在非空闲状态归还时，会进入 pipeline 池", async (
   const { pool, connections } = createHarness({ maxCount: 1, maxPipeline: 10 });
   const connection = await pool.borrow();
   const { session, completeQuery, readyQuery } = connections[0];
-  const running = connection.query("SELECT 1").rows();
+  const running = connection.query("SELECT 1").then();
   connection.release();
 
   expect(pool.idleCount).toBe(0);

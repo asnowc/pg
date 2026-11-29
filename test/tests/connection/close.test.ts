@@ -13,21 +13,21 @@ test("重复关闭已关闭的连接会被忽略", async ({ conn }) => {
   expect(conn2.closed).toBe(true);
 });
 test("关闭连接会等待查询响应完毕后再关闭，关闭后再执行查询会报错", async ({ conn }) => {
-  const r1 = conn.query("SELECT 1 AS v").firstRow();
+  const r1 = conn.query("SELECT 1 AS v").rowCount();
   const count = conn.query("SELECT pg_sleep(1)").rowCount();
-  const r2 = conn.query("SELECT 2 AS v").firstRow();
+  const r2 = conn.query("SELECT 2 AS v").rowCount();
   const close = conn.close();
-  const r3 = conn.query("SELECT 3 AS v").firstRow();
+  const r3 = conn.query("SELECT 3 AS v").rowCount();
   Promise.allSettled([count, r1, r2, close, r3]); // 防止 unhandled promise rejection
 
-  await expect(r1).resolves.toEqual({ v: 1 });
+  await expect(r1).resolves.toBe(1);
   expect(conn.closed).toBe(true);
   await expect(count).resolves.toBe(1);
 
-  await expect(r2).resolves.toEqual({ v: 2 });
+  await expect(r2).resolves.toBe(1);
   await expect(r3, "关闭连接后再执行查询会报错").rejects.toThrow(SessionClosedError);
 
-  await expect(conn.query("SELECT 4 AS v").firstRow()).rejects.toThrow(SessionClosedError);
+  await expect(conn.query("SELECT 4 AS v").rowCount()).rejects.toThrow(SessionClosedError);
 });
 
 test("重复销毁连接将被忽略，销毁后再执行查询会报错", async ({ conn }) => {
@@ -36,7 +36,7 @@ test("重复销毁连接将被忽略，销毁后再执行查询会报错", async
   conn.destroy();
   expect(conn.closed).toBe(true);
 
-  await expect(conn.query("SELECT 4 AS v").firstRow()).rejects.toThrow(SessionClosedError);
+  await expect(conn.query("SELECT 4 AS v").rowCount()).rejects.toThrow(SessionClosedError);
 });
 
 test("查询中销毁连接", async ({ conn }) => {

@@ -1,20 +1,27 @@
-import { DataRowDecoder, DecodeRowDescriptionResult } from "../decode.ts";
 import { ReceiverType } from "./QueryTask.ts";
 import { ReadableBuffer } from "@/internal/ReadBuffer.ts";
 import { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
 import { skipData } from "../parsers/common.ts";
-import { FieldInfo } from "@/interface/Query.ts";
+import { FieldInfo, QueryResult } from "@/interface/Query.ts";
 import { decodeUTF16String } from "@/internal/string.ts";
+import { DecodeRowDescriptionResult, RowDescriptionDecoder } from "./RowDescriptionDecoder.ts";
+import { DataRowDecoder } from "./DataRowDecoder.ts";
 
 export interface QueryPortalOptions {
   onNotice?: (info: { notice: string }) => void;
+  /** 如果不指定，则使用默认的列数据解码器。 */
   getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
   resolve?: (data: QueryParserResult<any>) => void;
   reject?: (error: unknown) => void;
 }
 
 export class QueryPortal<D = unknown> {
-  private fields: DecodeRowDescriptionResult[] = [];
+  private readonly getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
+  readonly portalName?: string;
+  get hasRowDescription() {
+    return this.fields !== undefined;
+  }
+  fields?: DecodeRowDescriptionResult[];
   private dataRowDecoder?: DataRowDecoder<Record<string, unknown>>;
   private failed = false;
   private rows: D[] = [];
@@ -22,8 +29,6 @@ export class QueryPortal<D = unknown> {
   private rowCount: number | null = null;
 
   onNotice?: (info: { notice: string }) => void;
-  getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
-  readonly portalName?: string;
 
   constructor(
     readonly taskType: ReceiverType.ExtendedQuery | ReceiverType.SimpleQuery,
@@ -36,27 +41,39 @@ export class QueryPortal<D = unknown> {
   }
   resolve?: (resolver: QueryParserResult<D>) => void;
   reject?: (reason: unknown) => void;
-  setFields(fields: DecodeRowDescriptionResult[]) {
-    this.fields = fields;
-    const statement = this.getResultDecoder;
-    if (!statement) return;
-    const decoders: PgColumnDataDecoder[] = fields.map((item) => statement(item));
-    this.dataRowDecoder = new DataRowDecoder(decoders, fields);
-  }
+
   finish(completed: boolean) {
     this.resolve?.({
       completed: completed,
       notices: this.notices,
       rows: this.rows,
-      fields: this.fields,
+      fields: this.fields ?? [],
       rowCount: this.rowCount,
     });
   }
+  skipDecodeRow() {
+    this.dataRowDecoder = undefined;
+  }
+
   reset() {
     this.rows = [];
     this.notices = [];
     this.rowCount = null;
     this.failed = false;
+    this.fields = undefined;
+    this.dataRowDecoder?.reset();
+    this.rowDescriptionDecoder.reset();
+  }
+
+  private readonly rowDescriptionDecoder = new RowDescriptionDecoder();
+  rowDescription(reader: ReadableBuffer, remainingByteLength: number): void {
+    const fields = this.rowDescriptionDecoder.next(reader);
+    if (!fields) return;
+    this.fields = fields;
+    const statement = this.getResultDecoder;
+    if (!statement) return;
+    const decoders: PgColumnDataDecoder[] = fields.map((item) => statement(item));
+    this.dataRowDecoder = new DataRowDecoder(decoders, fields);
   }
 
   dataRow(reader: ReadableBuffer, remainingByteLength: number): void {
@@ -86,17 +103,15 @@ export class QueryPortal<D = unknown> {
   }
   portalSuspended(): void {
     this.finish(false);
+    this.rows = [];
   }
 }
 
-function decodeRowCount(commandTag: string): number {
+function decodeRowCount(commandTag: string): number | null {
   const match = / (\d+)\0?$/.exec(commandTag);
-  return match ? Number(match[1]) : 0;
+  return match ? Number(match[1]) : null;
 }
-export type QueryParserResult<T = unknown> = {
-  readonly rows: T[];
-  readonly notices: string[];
-  readonly rowCount: number | null;
-  readonly fields: Readonly<DecodeRowDescriptionResult>[];
-  readonly completed: boolean;
+export type QueryParserResult<T = unknown> = Pick<QueryResult<T>, "rows" | "notices" | "rowCount"> & {
+  fields: readonly Readonly<DecodeRowDescriptionResult>[];
+  completed: boolean;
 };

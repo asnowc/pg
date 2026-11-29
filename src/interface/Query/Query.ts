@@ -1,11 +1,7 @@
 import { TypedSqlStatement } from "@/class/PreparedStatement.ts";
-import type { FieldInfo, MultipleQueryReader, QueryReader } from "./QueryReader.ts";
-import type { SqlStatement, SqlStatements } from "./QueryStatement.ts";
+import type { MultipleQueryReader, MultipleQueryInfoReader, QueryReader, QueryInfoReader } from "./QueryReader.ts";
+import type { SqlStatement, SqlStatements, FieldInfo } from "./Common.ts";
 import { PgColumnDataDecoder } from "../pg_data_decoder.ts";
-
-export interface QueryOptionsWithDecoder {
-  getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
-}
 
 /**
  * 扩展查询的解码选项。
@@ -32,7 +28,6 @@ export interface SingleQueryOperation {
    * 不能通过该方法开启事务。
    *
    * @param queryable 单条 SQL 语句。
-   * @since 0.3.0
    * @example
    * ```ts
    * await conn.query(sql); // 执行查询并忽略结果
@@ -40,8 +35,19 @@ export interface SingleQueryOperation {
    * ```
    */
   query<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): QueryReader<T>;
-  query<T>(queryable: SqlStatement, options?: QueryOptions & QueryOptionsWithDecoder): QueryReader<T>;
+  /**
+   * 这不会返回行数据
+   */
+  query(queryable: SqlStatement, options?: QueryOptions): QueryInfoReader;
 }
+
+/**
+ * @public
+ * @since 0.3.0
+ */
+export type MultipleQueryOptions = QueryOptions & {
+  getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
+};
 
 /**
  * 支持简单查询的操作。
@@ -61,6 +67,9 @@ export interface MultipleQueryOperation {
    */
   queryMultiple<T extends any[] = unknown[]>(
     queryable: SqlStatements,
-    options?: QueryOptions & QueryOptionsWithDecoder,
+    options: MultipleQueryOptions & {
+      getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder;
+    },
   ): MultipleQueryReader<T>;
+  queryMultiple(queryable: SqlStatements, options?: QueryOptions): MultipleQueryInfoReader;
 }

@@ -3,3 +3,4 @@ temp
 dist
 docs/html
 benchmark/results
+/coverage

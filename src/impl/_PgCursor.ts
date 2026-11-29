@@ -18,7 +18,7 @@ export class PgCursor<T> extends DbCursor<T> {
   // implement
   read(maxSize: number = this.defaultChunkSize): Promise<T[]> {
     if (this.#pending) return Promise.reject(new ParallelQueryError());
-    const promise = this.#cursor.read(maxSize).finally(() => (this.#pending = undefined));
+    const promise = this.#cursor.readRows(maxSize).finally(() => (this.#pending = undefined));
     this.#pending = promise;
     return promise;
   }

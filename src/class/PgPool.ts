@@ -1,10 +1,9 @@
 import { createPgPoolConnection, PgPoolConnection } from "./PgConnection.ts";
 import {
   Cursor as ICursor,
-  CursorOpenOptions,
   CursorQueryOperation,
   QueryOptions,
-  QueryReader,
+  QueryReader as IQueryReader,
   SingleQueryOperation,
   MultipleQueryOperation,
   SqlStatement,
@@ -13,7 +12,7 @@ import {
   TransactionQueryOperation,
   MultipleQueryReader as IMultipleQueryReader,
   SqlStatements,
-  QueryOptionsWithDecoder,
+  MultipleQueryOptions,
 } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "./PreparedStatement.ts";
 import {
@@ -27,18 +26,18 @@ import {
   shiftSet,
   TimeoutChecker,
   WaitQueueItem,
-} from "./Pool.ts";
-import type { CreatePoolOptions } from "./Pool.ts";
+} from "./_Pool.ts";
+import type { CreatePoolOptions } from "./_Pool.ts";
 import { CountLinkList } from "@/internal/LinkList.ts";
 import { poolForTest } from "./PgPoolForTest.ts";
 import { ConnQueryOperation } from "./QueryOperation.ts";
-import { isolationQuery } from "./private/QueryFunction.ts";
 import Transaction from "./private/Transaction.ts";
 import Cursor from "./private/Cursor.ts";
 import MultipleQueryReader from "./private/MultipleQueryReader.ts";
-import { MultipleStatementPortal, PgSession } from "@/protocol.ts";
+import { PgSession } from "@/protocol.ts";
+import QueryReader from "./private/QueryReader.ts";
 
-export type { CreatePoolOptions } from "./Pool.ts";
+export type { CreatePoolOptions } from "./_Pool.ts";
 /** @public */
 export class PgPool
   implements
@@ -162,11 +161,11 @@ export class PgPool
     this.#pool.add(session);
     this.#onSessionIdle(session);
   }
-  #onRelease(session: PgSession) {
+  #onRelease = (session: PgSession) => {
     if (session.closed) return;
     if (session.pendingQueyNumber === 0) this.#onSessionIdle(session);
     else this.#pipeline.add(session);
-  }
+  };
   async prepareConnection(number: number) {
     const size = Math.min(number, this.#maxConnection - this.totalCount);
     if (size <= 0) return;
@@ -279,29 +278,25 @@ export class PgPool
     const session = await this.#getSession();
     return createPgPoolConnection(session, this.#onRelease);
   }
-  query<T>(queryable: TypedSqlStatement<T>, options?: PoopQueryOptions): QueryReader<T>;
-  query<T>(queryable: SqlStatement, options?: PoopQueryOptions & QueryOptionsWithDecoder): QueryReader<T>;
-  query<T>(
-    queryable: SqlStatement | TypedSqlStatement<T>,
-    options?: PoopQueryOptions & QueryOptionsWithDecoder,
-  ): QueryReader<T> {
-    return isolationQuery(this.#maxPipeline ? this.#getSessionForPipeline : this.#getSession, queryable, options);
+  query<T>(queryable: TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
+  query<T>(queryable: SqlStatement, options?: PoopQueryOptions): IQueryReader<T>;
+  query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
+    return QueryReader.isolationQuery(
+      this.#maxPipeline ? this.#getSessionForPipeline : this.#getSession,
+      queryable,
+      options,
+    );
   }
 
   begin(mode?: TransactionMode): ITransaction {
-    return new Transaction(this.#getSession, this.#onRelease, mode);
+    return new Transaction(this.#getSession(), this.#onRelease, mode);
   }
-  open<T>(queryable: TypedSqlStatement<T>, options?: CursorOpenOptions): ICursor<T>;
-  open<T>(queryable: SqlStatement, options?: CursorOpenOptions & QueryOptionsWithDecoder): ICursor<T>;
-  open<T>(
-    queryable: SqlStatement | TypedSqlStatement<T>,
-    options?: CursorOpenOptions & QueryOptionsWithDecoder,
-  ): ICursor<T> {
+  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
     return new Cursor<T>(this.#getSession(), this.#onRelease, queryable, options);
   }
   queryMultiple<T extends any[] = unknown[]>(
     queryable: SqlStatements,
-    options?: QueryOptions & QueryOptionsWithDecoder,
+    options?: MultipleQueryOptions,
   ): IMultipleQueryReader<T> {
     return new MultipleQueryReader<T>(this.#getSession, queryable, options);
   }

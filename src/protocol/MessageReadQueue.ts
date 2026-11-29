@@ -6,9 +6,9 @@ import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
 import { AsyncMessageType } from "@/interface/protocol.ts";
 import type { QueryWriteQueue } from "./MessageWriteQueue.ts";
 import { CountLinkList, eachLink } from "@/internal/LinkList.ts";
-import { QueryPortal, CloseReceiver, EmptyReceiver, ReceiverType, RowDescriptionParser } from "./QueryPortal.ts";
+import { QueryPortal, CloseReceiver, EmptyReceiver, ReceiverType } from "./QueryPortal.ts";
 
-type ResultReceiver = QueryPortal | EmptyReceiver | CloseReceiver | RowDescriptionParser;
+type ResultReceiver = QueryPortal | EmptyReceiver | CloseReceiver;
 
 const MSCode = BackendMessageCode;
 
@@ -54,7 +54,7 @@ export class QueryReadQueue {
     }
   }
   private initQueryMessageListener(parsers: MessageParsers, queryWrite: QueryWriteQueue) {
-    parsers.set(MSCode.DataRow, (reader, remaining) => this.getResultReceiver().dataRow(reader, remaining));
+    parsers.set(MSCode.DataRow, (reader, remaining) => this.getPortal().dataRow(reader, remaining));
 
     parsers.set(MSCode.NoData, () => {
       const current = this.getReceiver();
@@ -90,18 +90,11 @@ export class QueryReadQueue {
       }
     });
     parsers.set(MSCode.PortalSuspended, () => {
-      const current = this.getResultReceiver();
+      const current = this.getPortal();
       this.shift();
       current.portalSuspended();
     });
-    parsers.set(MSCode.EmptyQueryResponse, () => {
-      const current = this.getReceiver();
-      if (current.taskType === ReceiverType.RowDescription) {
-        this.shift();
-        current.noData();
-      }
-      this.getResultReceiver().emptyQueryResponse();
-    });
+    parsers.set(MSCode.EmptyQueryResponse, () => this.getPortal().emptyQueryResponse());
     parsers.setFullParser(MSCode.ErrorResponse, (body) => {
       const next = this.head;
       if (!next) throw new InternalError("Unexpected ErrorResponse: no query available");
@@ -117,19 +110,12 @@ export class QueryReadQueue {
       const isNoSyncInReadQueue = !this.head;
       if (isNoSyncInReadQueue) queryWrite.sync();
     });
-    parsers.set(MSCode.RowDescription, (reader, remaining) => {
-      const current = this.getReceiver();
-      if (current.taskType === ReceiverType.RowDescription) {
-        current.rowDescription(reader, remaining);
-        if (current.fields !== undefined) this.shift();
-      } else {
-        throw new InternalError("Unexpected RowDescription for the current receiver");
-      }
-    });
+    parsers.set(MSCode.RowDescription, (reader, remaining) => this.getPortal().rowDescription(reader, remaining));
 
     // 匹配 SYNC
     parsers.setFullParser(MSCode.ReadyForQuery, (body) => {
       let current = this.getReceiver();
+
       if (current.taskType === ReceiverType.SimpleQuery) {
         this.shift();
         current = this.getReceiver();
@@ -146,6 +132,8 @@ export class QueryReadQueue {
       if (!this.head) this.onIdle?.();
       current.resolve?.();
     });
+
+    parsers.set(MSCode.ParseComplete, (body) => {});
     parsers.set(MSCode.BindComplete, (body) => {});
     parsers.set(MSCode.CloseComplete, (body) => {
       const current = this.getReceiver();
@@ -159,7 +147,6 @@ export class QueryReadQueue {
       this.shift();
       current.resolve?.();
     });
-    parsers.set(MSCode.ParseComplete, (body) => {});
   }
   private getReceiver(): ResultReceiver {
     const receiver = this.head;
@@ -167,7 +154,7 @@ export class QueryReadQueue {
     return receiver;
   }
 
-  private getResultReceiver(): QueryPortal {
+  private getPortal(): QueryPortal {
     const query = this.getReceiver();
     if (!isQueryReceiver(query)) {
       throw new InternalError("Unexpected message: current query is not a query result receiver");

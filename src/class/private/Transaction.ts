@@ -1,18 +1,17 @@
 import type {
   Cursor as ICursor,
-  CursorOpenOptions,
   QueryOptions,
   QueryReader as IQueryReader,
   SqlStatement,
   Transaction as ITransaction,
   TransactionMode,
-  QueryOptionsWithDecoder,
 } from "@/interface/Query.ts";
-import { GetPgSession, relatedQuery } from "./QueryFunction.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { PgSession } from "@/protocol.ts";
 import Cursor from "./Cursor.ts";
+import { TypedSqlStatement } from "../PreparedStatement.ts";
+import { GetPgSession, default as QueryReader } from "./QueryReader.ts";
 
 function checkName(name: string) {
   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {
@@ -22,20 +21,20 @@ function checkName(name: string) {
 
 export default class Transaction implements ITransaction {
   constructor(
-    getSession: GetPgSession,
+    session: MaybePromise<PgSession>,
     private readonly onRelease: (writer: PgSession) => void,
     readonly mode: TransactionMode = "READ COMMITTED",
   ) {
-    let session = getSession();
+    const prepare = (session: PgSession) => {
+      this.session = session;
+      session.queryWriter.beginTransaction(this.mode);
+      return session;
+    };
     if (session instanceof Promise) {
-      session = session.then((session) => {
-        this.session = session;
-        session.queryWriter.beginTransaction(this.mode);
-        return session;
-      });
+      session = session.then(prepare);
       session.catch(() => {});
     } else {
-      session.queryWriter.beginTransaction(this.mode);
+      session = prepare(session);
     }
     this.session = session;
   }
@@ -54,22 +53,22 @@ export default class Transaction implements ITransaction {
     return !this.session;
   }
 
-  query<T>(queryable: SqlStatement, options?: QueryOptions & QueryOptionsWithDecoder): IQueryReader<T> {
-    return relatedQuery(this.getWriterStrict, queryable, options);
+  query<T>(queryable: SqlStatement | TypedSqlStatement, options?: QueryOptions): IQueryReader<T> {
+    return QueryReader.relatedQuery(this.getWriterStrict, queryable, options);
   }
 
-  open<T>(queryable: SqlStatement, options?: CursorOpenOptions & QueryOptionsWithDecoder): ICursor<T> {
+  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
     return new Cursor<T>(this.transferGetWriter(), (session) => (this.session = session), queryable, options);
   }
 
   async savePoint(name: string): Promise<void> {
     checkName(name);
-    await relatedQuery(this.getWriterStrict, `SAVEPOINT ${name}`);
+    await QueryReader.relatedQuery(this.getWriterStrict, `SAVEPOINT ${name}`);
   }
 
   async rollbackTo(name: string): Promise<void> {
     checkName(name);
-    await relatedQuery(this.getWriterStrict, `ROLLBACK TO SAVEPOINT ${name}`);
+    await QueryReader.relatedQuery(this.getWriterStrict, `ROLLBACK TO SAVEPOINT ${name}`);
   }
 
   async commit(): Promise<void> {

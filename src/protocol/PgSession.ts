@@ -10,17 +10,11 @@ import { BufferWriterQueue } from "@/internal/BufferWriterQueue.ts";
 const DEFAULT_MAX_MESSAGE_SIZE = 16 * 1024 * 1024;
 
 export class PgSession extends EventEmitter {
-  constructor(
-    private readonly stream: DataStream,
-    config: {
-      maxMessageSize?: number;
-      authResult: AuthenticationResult;
-    },
-  ) {
+  constructor(config: { stream: DataStream; authResult: AuthenticationResult; maxMessageSize?: number }) {
     super();
-    const { authResult, maxMessageSize = DEFAULT_MAX_MESSAGE_SIZE } = config;
+    const { stream } = config;
     this.stream = stream;
-    const backendKey = authResult.backendKey;
+    const backendKey = config.authResult.backendKey;
     this.processId = backendKey?.processId ?? null;
     this.secretKey = backendKey?.secretKey ?? null;
 
@@ -34,7 +28,7 @@ export class PgSession extends EventEmitter {
       },
     );
     this.queryWriter = new QueryWriteQueue(bufferWriterQueue, this.readQueue);
-    const parser = new MessageParsers(maxMessageSize);
+    const parser = new MessageParsers(config.maxMessageSize ?? DEFAULT_MAX_MESSAGE_SIZE);
     this.readQueue.init(parser, this.queryWriter);
 
     stream.listenOnError((err) => {
@@ -61,6 +55,7 @@ export class PgSession extends EventEmitter {
       },
     );
   }
+  readonly stream: DataStream;
   readonly processId: number | null;
   readonly secretKey: number | null;
 

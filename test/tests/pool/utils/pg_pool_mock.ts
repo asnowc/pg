@@ -20,7 +20,8 @@ export function createMockConnection(id: number) {
     destroy();
     stream.serverCloseWrite();
   });
-  const session = new PgSession(stream, {
+  const session = new PgSession({
+    stream,
     authResult: {
       backendKey: { processId: id, secretKey: id },
       newestMinorVersion: 0,

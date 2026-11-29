@@ -1,6 +1,5 @@
-import type { FieldInfo, TransactionMode } from "@/interface/Query.ts";
+import type { TransactionMode } from "@/interface/Query.ts";
 import { PreparedStatement } from "@/class/PreparedStatement.ts";
-import { throwRewrittenError } from "@/internal/error.ts";
 import { QueryReadQueue } from "./MessageReadQueue.ts";
 import { FRAME } from "./static_frame.ts";
 import {
@@ -14,7 +13,8 @@ import {
   TerminateFrame,
 } from "./encode.ts";
 import { BufferWriterQueue } from "@/internal/BufferWriterQueue.ts";
-import { RowDescriptionParser, ReceiverType, MultipleStatementPortal, StatementPortal } from "./QueryPortal.ts";
+import { ReceiverType, MultipleStatementPortal, StatementPortal } from "./QueryPortal.ts";
+import { DescribeTarget } from "./const.ts";
 
 type OkCallBack<T = undefined | void> = (fields: T) => void;
 type ErrorCallBack = (error: unknown) => void;
@@ -24,19 +24,14 @@ export class QueryWriteQueue {
     private writer: BufferWriterQueue,
     private readonly readQueue: QueryReadQueue,
   ) {}
-  parse(statement: PreparedStatement) {
+  private parse(statement: PreparedStatement) {
     this.writer.pushEncoder(new ParseMessageEncoder(statement));
   }
-  bind(statement: PreparedStatement, portalName?: string) {
+  private bind(statement: PreparedStatement, portalName?: string) {
     this.writer.pushEncoder(new BindMessageEncoder(statement, portalName));
   }
-  describe(portal: StatementPortal, resolve?: OkCallBack<FieldInfo[]>, reject?: ErrorCallBack) {
-    const parser = new RowDescriptionParser((fields) => {
-      portal.setFields(fields);
-      resolve?.(fields);
-    }, reject);
-    this.readQueue.push(parser);
-    if (portal.portalName) this.writer.pushEncoder(getDescribeMessageEncoder(portal.portalName));
+  private describePortal(portal: StatementPortal) {
+    if (portal.portalName) this.writer.pushEncoder(getDescribeMessageEncoder(DescribeTarget.Portal, portal.portalName));
     else this.writer.pushData(FRAME.DESCRIBE_PORTAL_ANONYMOUS);
   }
   execute(portal: StatementPortal, maxRows: number = 0) {
@@ -54,16 +49,12 @@ export class QueryWriteQueue {
     this.readQueue.push({ taskType: ReceiverType.CloseStatement, resolve, reject });
     this.writer.pushEncoder(getCloseStatementMessageEncoder(statement.statementName));
   }
-  closePortal(statement: StatementPortal): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      this.readQueue.push({ taskType: ReceiverType.ClosePortal, resolve, reject });
-      this.writer.pushEncoder(getClosePortalMessageEncoder(statement.portalName));
-    }).catch(throwRewrittenError);
+  closePortal(statement: StatementPortal, resolve?: OkCallBack, reject?: ErrorCallBack): void {
+    this.readQueue.push({ taskType: ReceiverType.ClosePortal, resolve, reject });
+    this.writer.pushEncoder(getClosePortalMessageEncoder(statement.portalName));
   }
 
   query(portal: MultipleStatementPortal): void {
-    this.readQueue.push(new RowDescriptionParser((fields) => portal.setFields(fields)));
-    this.readQueue.push(portal);
     this.writer.pushEncoder(new QueryMessageEncoder(portal.encoder, portal.statementsLength));
   }
 
@@ -93,6 +84,7 @@ export class QueryWriteQueue {
   prepare(portal: StatementPortal) {
     this.parse(portal.statement);
     this.bind(portal.statement, portal.portalName);
+    if (!portal.hasRowDescription) this.describePortal(portal);
   }
 }
 function writeExtended(writer: BufferWriterQueue, statement: PreparedStatement) {

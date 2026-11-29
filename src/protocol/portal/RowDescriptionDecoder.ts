@@ -1,6 +1,5 @@
 import { PgFieldDescription } from "../messages.ts";
-import { getFormat, type MessageParser } from "./common.ts";
-import { createCStringDecoder } from "./CStringDecoder.ts";
+import { createCStringDecoder, getFormat, type MessageParser } from "../decode.ts";
 import type { ReadableBuffer } from "@/internal/ReadBuffer.ts";
 
 export type DecodeRowDescriptionResult = PgFieldDescription & { index: number };

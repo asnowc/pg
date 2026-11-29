@@ -1,9 +1,6 @@
-import type { SqlStatement } from "./QueryStatement.ts";
-import type { FieldInfo, QueryCompletion } from "./QueryReader.ts";
 import { TypedSqlStatement } from "@/class.ts";
-import { QueryOptions, QueryOptionsWithDecoder } from "./Query.ts";
-/** @public */
-export type CursorOpenOptions = QueryOptions;
+import { QueryOptions } from "./Query.ts";
+import { QueryResultInfo } from "./Common.ts";
 
 /** @public */
 export type CursorQueryOperation = {
@@ -19,17 +16,16 @@ export type CursorQueryOperation = {
    *
    * @example
    * ```ts
-   * await using cursor = await conn.open(myQueryStatement, { fetchSize: 100 });
-   * for await (const row of cursor) {
+   * await using cursor = await conn.open(myQueryStatement);
+   * for await (const row of cursor.eachRow(100)) {
    *   console.log(row);
    * }
    * ```
    */
-  open<T>(queryable: TypedSqlStatement<T>, options?: CursorOpenOptions): Cursor<T>;
-  open<T>(queryable: SqlStatement, options?: CursorOpenOptions & QueryOptionsWithDecoder): Cursor<T>;
+  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): Cursor<T>;
 };
 /** @public */
-export interface Cursor<T> extends AsyncDisposable, AsyncIterable<T> {
+export interface Cursor<T> extends AsyncDisposable {
   /**
    * 已从 PostgreSQL 服务端读取的行数。
    *
@@ -39,9 +35,9 @@ export interface Cursor<T> extends AsyncDisposable, AsyncIterable<T> {
   /**
    * 提前终止读取，关闭游标。
    *
-   * 正常读取完全部结果后游标会自动关闭，此时无需调用此方法。重复调用会被忽略；游标关闭后不能继续读取。
+   * 正常读取完全部结果后游标会自动关闭，此时无需调用此方法。重复调用会被忽略。
    *
-   * @returns 在游标关闭完成后兑现的 Promise，该 Promise 不会产生 Unhandled Promise Rejection。
+   * @returns 在游标关闭完成后兑现的 Promise。
    *
    * @example
    * ```ts
@@ -57,12 +53,11 @@ export interface Cursor<T> extends AsyncDisposable, AsyncIterable<T> {
   /**
    * 读取下一批行数据。
    *
-   * 同一个游标不支持并发读取。异步迭代器开始读取后，不应同时调用此方法。
-   * 当游标已读完时，返回空数组。
+   * 不应并行调用 readRows()、read()、eachRow() 方法。
+   * 当游标已读完时或提前关闭后，再次调用会返回空数组。
    *
-   * @param maxRows 本次最多读取的行数，必须为大于 `0` 的整数。省略时使用游标的 `fetchSize`。
+   * @param maxRows 本次最多读取的行数，必须为大于 `0` 的整数。
    * @returns 包含本次读取结果的数组；没有更多数据时返回空数组。
-   * @throws {RangeError} 当 `maxRows` 不是大于 `0` 的整数时抛出。
    *
    * @example
    * ```ts
@@ -71,26 +66,34 @@ export interface Cursor<T> extends AsyncDisposable, AsyncIterable<T> {
    * ```
    * @since 0.3.0
    */
-  read(maxRows: number): Promise<T[]>;
+  readRows(maxRows: number): Promise<T[]>;
 
   /**
-   * 获取查询结果的字段描述。
+   * 读取下一批行数据，并返回本次读取的结果信息。
    *
-   * 字段描述对应 PostgreSQL 扩展查询协议返回的 `RowDescription`。
-   * 对于不返回行的查询，结果为空数组。
+   * 不应并行调用 readRows()、read()、eachRow() 方法。
+   * 游标读取完成或提前关闭后，再次调用改方法会抛出异常
    *
-   * @experimental
-   * @since 0.3.0
+   * @param maxRows 本次最多读取的行数，必须为大于 `0` 的整数。
+   * @returns 包含本次读取结果的对象；`hasMore` 为 `true` 时表示还有更多数据。
    */
-  get fields(): Promise<Readonly<FieldInfo>[]>;
+  read(maxRows: number): Promise<CursorQueryResult<T> | CursorReadResult<T>>;
 
   /**
-   * 获取查询完成信息。
+   * 按批次读取行数据，并逐行产出。
+   * 不应并行调用 readRows()、read()、eachRow() 方法。
    *
-   * 该 Promise 不会产生 Unhandled Promise Rejection
-   *
-   * @experimental
-   * @since 0.3.0
+   * @param batchRows 每批最多读取的行数，必须为大于 `0` 的整数。
+   * @returns 按读取顺序逐行产出结果的异步可迭代对象。
    */
-  get completion(): Promise<QueryCompletion>;
+  eachRow(batchRows: number): AsyncIterable<T>;
 }
+export type CursorQueryResult<T> = QueryResultInfo & {
+  hasMore: false;
+  rows: T[];
+};
+
+export type CursorReadResult<T> = Pick<QueryResultInfo, "fields"> & {
+  hasMore: true;
+  rows: T[];
+};

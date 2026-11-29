@@ -1,22 +1,14 @@
-import {
-  MultipleQueryReader as IMultipleQueryReader,
-  QueryOptions,
-  SqlStatements,
-  QueryOptionsWithDecoder,
-} from "@/interface/Query.ts";
+import { MultipleQueryReader as IMultipleQueryReader, SqlStatements, MultipleQueryOptions } from "@/interface/Query.ts";
 import { processMaybePromise } from "@/internal/AsyncAble.ts";
 import { MultipleStatementPortal, PgSession } from "@/protocol.ts";
 import { QueryResult } from "../../interface/Query/QueryReader.ts";
-import { GetPgSession } from "@/class/private/QueryFunction.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
+import { GetPgSession } from "./QueryReader.ts";
 
 export default class MultipleQueryReader<T extends any[] = unknown[]> implements IMultipleQueryReader<T> {
-  constructor(getSession: GetPgSession, queryable: SqlStatements, options?: QueryOptions & QueryOptionsWithDecoder) {
+  constructor(getSession: GetPgSession, queryable: SqlStatements, options?: MultipleQueryOptions) {
     this.#getSession = getSession;
-    this.#portal = new MultipleStatementPortal(
-      queryable,
-      options ? { getResultDecoder: options.getResultDecoder, onNotice: options.onNotice } : undefined,
-    );
+    this.#portal = new MultipleStatementPortal(queryable, options);
   }
   #portal: MultipleStatementPortal;
   #getSession?: GetPgSession;
@@ -53,16 +45,14 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     return this.getSession(({ queryWriter }) => {
       return new Promise<QueryResult<T>>((resolve, reject) => {
         let last: QueryResult<any> | undefined;
-        //TODO: 避免解码不需要的语句结果
         this.#portal.resolve = (result) => (last = result);
         this.#portal.reject = reject;
-
         queryWriter.query(this.#portal);
+        queryWriter.flush();
         queryWriter.sync(() => {
           if (!last) throw new Error("No results returned");
           return resolve(last);
         }, reject);
-        queryWriter.flush();
       });
     });
   }
@@ -70,6 +60,7 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
   then(onfulfilled?: (data: undefined) => unknown, onrejected?: (reason: unknown) => void): Promise<unknown> {
     return this.getSession(({ queryWriter }) => {
       return new Promise<undefined>((resolve, reject) => {
+        this.#portal.skipDecodeRow();
         queryWriter.query(this.#portal);
         queryWriter.flush();
         queryWriter.sync(resolve, reject);

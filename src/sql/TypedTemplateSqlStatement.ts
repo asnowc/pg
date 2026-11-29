@@ -1,9 +1,9 @@
-import { TypedSqlStatement } from "@/class.ts";
+import { TypedSqlStatement, PreparedStatement } from "@/class.ts";
 import { JsDataEncoder, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
 import { getJsDataEncoder } from "@/codec/js_data_encoder.ts";
 import { PgColumnDataDecoder, PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
-import { FieldInfo } from "@/interface/Query.ts";
 import { NoDecoderError } from "@/internal/error.ts";
+import { FieldInfo } from "@/mod.ts";
 
 export let createTypedTemplateSqlStatement: <T>(
   chunks: TemplateStringsArray,
@@ -17,7 +17,7 @@ export let createTypedTemplateSqlStatement: <T>(
  * @public
  * @since 0.3.0
  */
-export class TypedTemplateSqlStatement<T = unknown> extends TypedSqlStatement<T> {
+export class TypedTemplateSqlStatement<T = unknown> implements TypedSqlStatement<T> {
   static #createTypedTemplateSqlStatement<T>(
     chunks: ReadonlyArray<string>,
     args: unknown[],
@@ -36,38 +36,48 @@ export class TypedTemplateSqlStatement<T = unknown> extends TypedSqlStatement<T>
     decoderMap: ReadonlyMap<number, PgColumnDecoder<unknown>>,
   ) {
     const init = initTemplateStringsArray(chunks, args);
-    super(init.chunks, {
+    this.preparedStatement = new PreparedStatement(init.chunks, {
       args: init.args,
       argsEncoders: init.args.map((arg) => (arg === null ? nullEncoder : getJsDataEncoder(encoderMap, arg))),
     });
     this.#chunks = init.chunks;
     this.#decoderMap = decoderMap;
+
+    this.getResultDecoder = (field) => {
+      const decoder = this.#decoderMap.get(field.typeOID);
+      if (!decoder) throw new NoDecoderError(field.typeOID, field.name, field.index);
+      if (typeof decoder === "function") return decoder();
+      return decoder;
+    };
   }
+  preparedStatement: PreparedStatement;
+  __infer?(value: T): void;
   #decoderMap: ReadonlyMap<number, PgColumnDecoder<unknown>>;
   #chunks: ReadonlyArray<string>;
   #sql?: string;
-  /**
-   * 返回包含参数占位符的 SQL 模板，raw 片段直接嵌入。
-   */
-  toTemplate(): string {
-    return this.sqlStatement.toString();
+  toTemplate() {
+    return PreparedStatement.toTemplate(this.preparedStatement);
   }
   /**
    * 返回参数已转换为 SQL 字面量的语句。
    */
   toSql(): string {
     if (!this.#sql) {
-      this.#sql = templateStringsArrayToSql(this.#chunks, this.args ?? [], this.argsEncoders ?? []);
+      this.#sql = templateStringsArrayToSql(
+        this.#chunks,
+        this.preparedStatement.args ?? [],
+        this.preparedStatement.argsEncoders ?? [],
+      );
     }
     return this.#sql;
   }
-  override getResultDecoder = (field: FieldInfo): PgColumnDataDecoder => {
+  getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder = (field) => {
     const decoder = this.#decoderMap.get(field.typeOID);
     if (!decoder) throw new NoDecoderError(field.typeOID, field.name, field.index);
     if (typeof decoder === "function") return decoder();
     return decoder;
   };
-  override toString(): string {
+  toString(): string {
     return this.toSql();
   }
 }

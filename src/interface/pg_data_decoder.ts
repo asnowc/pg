@@ -19,3 +19,7 @@ export interface StreamReader {
   /** 可读取的字节长度 */
   get readableLength(): number;
 }
+/**
+ * @public
+ */
+export type PgDataTypeDecoderMap = ReadonlyMap<number, PgColumnDecoder<unknown>>;

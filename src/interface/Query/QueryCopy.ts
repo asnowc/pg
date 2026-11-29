@@ -1,5 +1,5 @@
 import { TypedSqlStatement } from "@/class.ts";
-import type { SqlStatement } from "./QueryStatement.ts";
+import type { SqlStatement } from "./Common.ts";
 import { QueryOptions } from "./Query.ts";
 
 /** @public */

@@ -1,10 +1,4 @@
-import {
-  createPublicTestTable,
-  getPublicTestTableById,
-  insetPublicTable,
-  PUBLIC_TABLE,
-  test,
-} from "@test/fixtures/db_connect.ts";
+import { createPublicTestTable, getPublicTestTableById, insetPublicTable, test } from "@test/fixtures/db_connect.ts";
 import { expect } from "vitest";
 import { PgDatabaseError } from "@asla/pg";
 
@@ -39,12 +33,12 @@ test("事务查询", async ({ conn }) => {
 
     // 不依赖结果，直接通过流水线查询
     const [r1, r2] = await Promise.all([
-      conn.query<any>(insetPublicTable(["p1"])).firstRow(),
-      conn.query<any>(insetPublicTable(["p2"])).firstRow(),
+      conn.query(insetPublicTable(["p1"])).firstRow(),
+      conn.query(insetPublicTable(["p2"])).firstRow(),
       t.commit(),
     ]);
-    await expect(getPublicTestTableById(conn, r1.id)).resolves.not.toBeNull();
-    await expect(getPublicTestTableById(conn, r2.id)).resolves.not.toBeNull();
+    await expect(getPublicTestTableById(conn, r1!.id)).resolves.not.toBeNull();
+    await expect(getPublicTestTableById(conn, r2!.id)).resolves.not.toBeNull();
   }
   {
     // 多语句查询也可以

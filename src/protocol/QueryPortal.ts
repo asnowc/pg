@@ -7,18 +7,21 @@ import { QueryPortalOptions, QueryPortal } from "./portal/QueryPortal.ts";
 import { ReceiverType } from "./portal/QueryTask.ts";
 
 export * from "./portal/QueryPortal.ts";
-export * from "./portal/RowDescription.ts";
 export * from "./portal/QueryTask.ts";
 
 export class StatementPortal extends QueryPortal {
   constructor(statement: SqlStatement | TypedSqlStatement, options: QueryPortalOptions = {}) {
-    super(ReceiverType.ExtendedQuery, options);
+    let preparedStatement: PreparedStatement;
     if (typeof statement === "string" || statement instanceof Uint8Array) {
-      statement = new PreparedStatement(statement);
-    } else if (statement instanceof TypedSqlStatement) {
-      this.getResultDecoder = statement.getResultDecoder;
+      preparedStatement = new PreparedStatement(statement);
+    } else if (isTypedSqlStatement(statement)) {
+      preparedStatement = statement.preparedStatement;
+      options = { ...options, getResultDecoder: statement.getResultDecoder };
+    } else {
+      preparedStatement = statement;
     }
-    this.statement = statement;
+    super(ReceiverType.ExtendedQuery, options);
+    this.statement = preparedStatement;
   }
   readonly statement: PreparedStatement;
 }
@@ -42,4 +45,13 @@ export class MultipleStatementPortal extends QueryPortal {
   }
   readonly statementsLength: number;
   readonly encoder: BufferEncoder;
+}
+
+export function isTypedSqlStatement(item: object): item is TypedSqlStatement {
+  return (
+    "preparedStatement" in item &&
+    item.preparedStatement instanceof PreparedStatement &&
+    "getResultDecoder" in item &&
+    typeof item.getResultDecoder === "function"
+  );
 }

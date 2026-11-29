@@ -278,8 +278,8 @@ class DescribeCloseMessageEncoder implements BufferEncoder {
     return this.cStringEncoder.encodeInto(writer);
   }
 }
-export function getDescribeMessageEncoder(name?: string): BufferEncoder {
-  return new DescribeCloseMessageEncoder(FrontendMessageCode.Describe, DescribeTarget.Portal, name);
+export function getDescribeMessageEncoder(type: DescribeTarget, name?: string): BufferEncoder {
+  return new DescribeCloseMessageEncoder(FrontendMessageCode.Describe, type, name);
 }
 export function getClosePortalMessageEncoder(name?: string): BufferEncoder {
   return new DescribeCloseMessageEncoder(FrontendMessageCode.Close, DescribeTarget.Portal, name);

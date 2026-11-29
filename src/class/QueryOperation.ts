@@ -1,26 +1,25 @@
 import type {
   Cursor as ICursor,
-  CursorOpenOptions,
   CursorQueryOperation,
   MultipleQueryOperation,
   MultipleQueryReader as IMultipleQueryReader,
   QueryOptions,
   QueryReader as IQueryReader,
+  QueryInfoReader,
   SingleQueryOperation,
   SqlStatement,
   SqlStatements,
   Transaction as ITransaction,
   TransactionMode,
   TransactionQueryOperation,
-  QueryOptionsWithDecoder,
 } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "@/class/PreparedStatement.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import Transaction from "./private/Transaction.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
-import { isolationQuery } from "@/class/private/QueryFunction.ts";
 import Cursor from "./private/Cursor.ts";
 import MultipleQueryReader from "./private/MultipleQueryReader.ts";
+import QueryReader from "./private/QueryReader.ts";
 
 export class QueryOperation
   implements MultipleQueryOperation, SingleQueryOperation, CursorQueryOperation, TransactionQueryOperation
@@ -43,26 +42,22 @@ export class QueryOperation
     this.#writeLocked = false;
   };
 
-  query<T>(
-    queryable: SqlStatement | TypedSqlStatement<T>,
-    options?: QueryOptions & QueryOptionsWithDecoder,
-  ): IQueryReader<T> {
-    return isolationQuery(this.#getSessionWriter, queryable, options);
+  query<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T>;
+  query(queryable: SqlStatement, options?: QueryOptions): QueryInfoReader;
+  query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T> {
+    return QueryReader.isolationQuery(this.#getSessionWriter, queryable, options);
   }
 
   begin(mode?: TransactionMode): ITransaction {
-    return new Transaction(this.#transferWriter, this.#releaseWriter, mode);
+    return new Transaction(this.#transferWriter(), this.#releaseWriter, mode);
   }
-  open<T>(
-    queryable: SqlStatement | TypedSqlStatement<T>,
-    options?: CursorOpenOptions & QueryOptionsWithDecoder,
-  ): ICursor<T> {
+  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
     return new Cursor<T>(this.#transferWriter(), this.#releaseWriter, queryable, options);
   }
 
   queryMultiple<T extends any[] = unknown[]>(
     queryable: SqlStatements,
-    options?: QueryOptions & QueryOptionsWithDecoder,
+    options?: QueryOptions,
   ): IMultipleQueryReader<T> {
     return new MultipleQueryReader(this.#transferWriter, queryable, options);
   }

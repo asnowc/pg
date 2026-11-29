@@ -171,7 +171,7 @@ test("空闲连接意外断开后从集合移除，后续请求重新建连", as
 test("destroy 拒绝等待请求和在途查询，并可重复调用", async () => {
   const { pool, connections } = createHarness({ maxCount: 1 });
   const connection = await pool.borrow();
-  const failedQuery = expect(connection.query("SELECT 1").rows()).rejects.toThrow("Pool is destroyed");
+  const failedQuery = expect(connection.query("SELECT 1").rowCount()).rejects.toThrow("Pool is destroyed");
   const failedBorrow = expect(pool.borrow()).rejects.toThrow("Pool is destroyed");
   const closing = pool.close();
 

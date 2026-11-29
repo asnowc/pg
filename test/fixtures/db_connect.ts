@@ -1,8 +1,11 @@
 import { test as viTest } from "vitest";
 import {
   connectFromNet,
+  createSqlBuilder,
   DbManage,
   type DbQueryPool,
+  JS_DATA_ENCODER_V1,
+  PG_DATA_DECODER_V1,
   type PgConnection,
   PgDbQueryPool,
   PgPool,
@@ -91,9 +94,14 @@ export const PUBLIC_TABLE = {
     c: "c",
   },
 };
-export function getPublicTestTableById(conn: SingleQueryOperation, id: string) {
+
+export const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
+
+export function getPublicTestTableById(conn: SingleQueryOperation, id: string | number) {
   return conn
-    .query<{ id: number; c: string }>(`SELECT * FROM ${PUBLIC_TABLE.name} WHERE ${PUBLIC_TABLE.columns.id} = '${id}'`)
+    .query<{ id: number; c: string }>(
+      sql`SELECT * FROM ${PUBLIC_TABLE.name} WHERE ${PUBLIC_TABLE.columns.id} = '${id}'`,
+    )
     .firstRow();
 }
 export function createPublicTestTable(conn: SingleQueryOperation) {
@@ -103,5 +111,8 @@ export function createPublicTestTable(conn: SingleQueryOperation) {
 }
 export function insetPublicTable(data: string[]) {
   const values = data.map((d) => `('${d}')`).join(",");
-  return `INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`;
+  return sql<{
+    id: number;
+    c: string;
+  }>`INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`;
 }

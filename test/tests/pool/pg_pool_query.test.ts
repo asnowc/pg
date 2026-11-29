@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { test } from "@test/fixtures/db_connect.ts";
+import { sql, test } from "@test/fixtures/db_connect.ts";
 
 test("查询成功后自动归还连接，且空闲连接会被后续查询复用", async ({ pool }) => {
   await pool.query("SELECT 1");
@@ -73,7 +73,7 @@ test("事务查询出错后能回滚到保存点并继续执行", async ({ pool 
   await transaction.savePoint("before_error");
   await expect(transaction.query("SELECT 1 / 0")).rejects.toThrow();
   await transaction.rollbackTo("before_error");
-  await expect(transaction.query<{ value: number }>("SELECT 5 AS value").firstRow()).resolves.toEqual({ value: 5 });
+  await expect(transaction.query<{ value: number }>(sql`SELECT 5 AS value`).firstRow()).resolves.toEqual({ value: 5 });
   await transaction.commit();
 });
 
