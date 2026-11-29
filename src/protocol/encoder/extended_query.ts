@@ -8,7 +8,7 @@ import {
   StageEncode,
   Uint8ArrayEncoder,
   UTF16BufferEncoder,
-} from "./_common.ts";
+} from "./common.ts";
 import { CSTRING_TERMINATOR, DescribeTarget, FRAME_HEADER_LENGTH, FrontendMessageCode } from "../const.ts";
 import { calcCStringByteLength } from "@/internal/string.ts";
 

@@ -1,5 +1,5 @@
 import { PgFieldDescription } from "../messages.ts";
-import { getFormat, type MessageParser } from "./_common.ts";
+import { getFormat, type MessageParser } from "./common.ts";
 import { createCStringDecoder } from "./CStringDecoder.ts";
 import type { ReadableBuffer } from "@/internal/ReadBuffer.ts";
 

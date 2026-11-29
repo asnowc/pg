@@ -1,9 +1,10 @@
-import { DataRowDecoder, decodeCommandComplete, DecodeRowDescriptionResult } from "../decode.ts";
+import { DataRowDecoder, DecodeRowDescriptionResult } from "../decode.ts";
 import { ReceiverType } from "./QueryTask.ts";
 import { ReadableBuffer } from "@/internal/ReadBuffer.ts";
 import { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
-import { skipData } from "../parsers/_common.ts";
+import { skipData } from "../parsers/common.ts";
 import { FieldInfo } from "@/interface/Query.ts";
+import { decodeUTF16String } from "@/internal/string.ts";
 
 export interface QueryPortalOptions {
   onNotice?: (info: { notice: string }) => void;
@@ -76,7 +77,7 @@ export class QueryPortal<D = unknown> {
   }
 
   commandComplete(body: Uint8Array) {
-    this.rowCount = decodeRowCount(decodeCommandComplete(body));
+    this.rowCount = decodeRowCount(decodeUTF16String(body));
     this.finish(true);
   }
   emptyQueryResponse(): void {

@@ -1,5 +1,5 @@
 import { SqlStatement, SqlStatements } from "@/interface/Query.ts";
-import { BufferEncoder, Uint8ArrayEncoder, UTF16BufferEncoder } from "./encoder/_common.ts";
+import { BufferEncoder, Uint8ArrayEncoder, UTF16BufferEncoder } from "./encoder/common.ts";
 import { calcCStringByteLength } from "@/internal/string.ts";
 import { NullByteError } from "@/internal/error.ts";
 import { PreparedStatement, TypedSqlStatement } from "@/class/PreparedStatement.ts";

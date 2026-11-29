@@ -2,7 +2,7 @@ import { BackendMessageCode, NOTICE_STANDARD_FIELD_MAP, PgFormat, PgTransactionS
 import type { PgErrorFields } from "./messages.ts";
 import { decodeUTF16String, findCStringTerminator } from "@/internal/string.ts";
 import { PgProtocolError } from "@/internal/error.ts";
-import { getFormat } from "./decoder/_common.ts";
+import { getFormat } from "./decoder/common.ts";
 export * from "./decoder/DataRowDecoder.ts";
 export * from "./decoder/RowDescriptionDecoder.ts";
 // 启动消息
@@ -71,12 +71,6 @@ export function decodeParameterDescription(data: Uint8Array, view: DataView) {
     offset += 4;
   }
   return dataTypeOids;
-}
-
-// 状态
-
-export function decodeCommandComplete(data: Uint8Array) {
-  return decodeUTF16String(data);
 }
 
 export function decodeReadyForQuery(body: Uint8Array): PgTransactionStatus {

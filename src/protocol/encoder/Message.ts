@@ -1,5 +1,5 @@
 import { FrontendMessageCode } from "../const.ts";
-import { BufferEncoder } from "./_common.ts";
+import { BufferEncoder } from "./common.ts";
 
 export const TerminateFrame: BufferEncoder = {
   encodeInto(writer) {

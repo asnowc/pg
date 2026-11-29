@@ -1,5 +1,5 @@
 import { ReadableBuffer } from "@/internal/ReadBuffer.ts";
-import { concatU8ArrayList, StreamDecoder } from "./_common.ts";
+import { concatU8ArrayList, StreamDecoder } from "./common.ts";
 
 const textDecoder = new TextDecoder();
 class CStringDecoder implements StreamDecoder<string> {

@@ -1,5 +1,5 @@
 import { ReadableBuffer } from "@/internal/ReadBuffer.ts";
-import { MessageParser } from "./_common.ts";
+import { MessageParser } from "./common.ts";
 import { PgProtocolError } from "@/internal/error.ts";
 import { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
 import { DecodeRowDescriptionResult } from "./RowDescriptionDecoder.ts";
