@@ -8,7 +8,7 @@ export interface TransactionQueryOperation {
    *
    * @since 0.3.0
    */
-  begin(mode?: TransactionMode): Transaction;
+  begin(mode: TransactionMode): Transaction;
 }
 /**
  * SQL 事务查询操作

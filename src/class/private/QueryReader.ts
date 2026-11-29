@@ -4,7 +4,7 @@ import { PgSession } from "@/protocol.ts";
 import { QueryParserResult, StatementPortal, isTypedSqlStatement } from "@/protocol/QueryPortal.ts";
 import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "../PreparedStatement.ts";
-import { HandleUnavailableError } from "@/internal/error.ts";
+import { HandleUnavailableError, throwRewrittenError } from "@/internal/error.ts";
 
 export type GetPgSession = () => MaybePromise<PgSession>;
 export default class QueryReader<T = unknown> implements IQueryReader<T> {
@@ -62,7 +62,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
         if (this.#sync) queryWriter.sync();
         this.#portal.resolve = resolve;
         this.#portal.reject = reject;
-      });
+      }).catch(throwRewrittenError);
     });
     return { rowCount, notices, fields };
   }
@@ -76,7 +76,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
         if (this.#sync) queryWriter.sync();
         this.#portal.resolve = resolve;
         this.#portal.reject = reject;
-      });
+      }).catch(throwRewrittenError);
     });
   }
   async rows(): Promise<T[]> {
@@ -93,7 +93,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
       return new Promise<QueryParserResult<any>>((resolve, reject) => {
         this.#portal.resolve = resolve;
         this.#portal.reject = reject;
-      });
+      }).catch(throwRewrittenError);
     });
     return rows[0] ?? null;
   }

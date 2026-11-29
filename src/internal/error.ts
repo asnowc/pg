@@ -1,3 +1,5 @@
+import { PgDatabaseError } from "@/error.ts";
+
 /**
  * 报文格式、长度或状态违反 PostgreSQL 协议。
  */
@@ -48,7 +50,9 @@ export class NullByteError extends Error {
 //TODO: 给 Error 分类
 export function throwRewrittenError(e: unknown): never {
   if (e instanceof Error) {
-    e = new Error("query field", { cause: e });
+    if (e instanceof PgDatabaseError) {
+      Error.captureStackTrace(e);
+    } else e = new Error("query field", { cause: e });
   } else {
     e = new Error(String(e));
   }

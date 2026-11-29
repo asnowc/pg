@@ -65,6 +65,9 @@ export class PgSession extends EventEmitter {
   get pendingQueyNumber(): number {
     return this.readQueue.pendingQueyNumber;
   }
+  get transactionStatus() {
+    return this.readQueue.transactionStatus;
+  }
 
   readonly queryWriter: QueryWriteQueue;
   private readonly readQueue = new QueryReadQueue(() => this.emit("idle"));

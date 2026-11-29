@@ -1,7 +1,11 @@
-import { MultipleQueryReader as IMultipleQueryReader, SqlStatements, MultipleQueryOptions } from "@/interface/Query.ts";
+import {
+  MultipleQueryReader as IMultipleQueryReader,
+  SqlStatements,
+  MultipleQueryOptions,
+  QueryResult,
+} from "@/interface/Query.ts";
 import { processMaybePromise } from "@/internal/AsyncAble.ts";
 import { MultipleStatementPortal, PgSession } from "@/protocol.ts";
-import { QueryResult } from "../../interface/Query/QueryReader.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { GetPgSession } from "./QueryReader.ts";
 

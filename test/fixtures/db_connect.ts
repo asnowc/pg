@@ -10,6 +10,7 @@ import {
   PgDbQueryPool,
   PgPool,
   SingleQueryOperation,
+  TypedTemplateSqlStatement,
 } from "@asla/pg";
 import process from "node:process";
 import { DB_CONNECT_INFO, PUBLIC_DB_CONNECT_INFO } from "@test/utils/db.ts";
@@ -98,11 +99,8 @@ export const PUBLIC_TABLE = {
 export const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
 
 export function getPublicTestTableById(conn: SingleQueryOperation, id: string | number) {
-  return conn
-    .query<{ id: number; c: string }>(
-      sql`SELECT * FROM ${PUBLIC_TABLE.name} WHERE ${PUBLIC_TABLE.columns.id} = '${id}'`,
-    )
-    .firstRow();
+  const statement = sql.create(`SELECT * FROM ${PUBLIC_TABLE.name} WHERE ${PUBLIC_TABLE.columns.id} = '${id}'`);
+  return conn.query<{ id: number; c: string }>(statement).firstRow();
 }
 export function createPublicTestTable(conn: SingleQueryOperation) {
   return conn.query(
@@ -111,8 +109,5 @@ export function createPublicTestTable(conn: SingleQueryOperation) {
 }
 export function insetPublicTable(data: string[]) {
   const values = data.map((d) => `('${d}')`).join(",");
-  return sql<{
-    id: number;
-    c: string;
-  }>`INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`;
+  return sql.create(`INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`);
 }

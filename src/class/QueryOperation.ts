@@ -48,7 +48,7 @@ export class QueryOperation
     return QueryReader.isolationQuery(this.#getSessionWriter, queryable, options);
   }
 
-  begin(mode?: TransactionMode): ITransaction {
+  begin(mode: TransactionMode): ITransaction {
     return new Transaction(this.#transferWriter(), this.#releaseWriter, mode);
   }
   open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {

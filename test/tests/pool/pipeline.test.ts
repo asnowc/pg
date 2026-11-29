@@ -29,7 +29,7 @@ test("孤立语句流水线查询", async ({ conn }) => {
 test("事务查询", async ({ conn }) => {
   await createPublicTestTable(conn);
   {
-    await using t = conn.begin();
+    await using t = conn.begin("READ COMMITTED");
 
     // 不依赖结果，直接通过流水线查询
     const [r1, r2] = await Promise.all([
@@ -61,7 +61,7 @@ test("事务中流水线语句执行出错", async ({ conn }) => {
 
   await conn.query("CREATE TEMP TABLE t(c VARCHAR)");
 
-  await using t = conn.begin();
+  await using t = conn.begin("READ COMMITTED");
 
   const [a1, a2, a3, a4] = await Promise.allSettled([
     t.query("INSERT INTO t(c) VALUES ('p1')"),
@@ -76,7 +76,7 @@ test("事务流水线恢复异常", async ({ conn }) => {
 
   await expect(conn.query("SELECT * FROM t WHERE c = 'p1'").rowCount()).resolves.toBe(0);
 
-  await using t = conn.begin();
+  await using t = conn.begin("READ COMMITTED");
 
   await Promise.allSettled([
     t.query("INSERT INTO t(c) VALUES ('p1')"),
@@ -91,7 +91,7 @@ test("事务流水线恢复异常", async ({ conn }) => {
 
 test("依赖语句结果的事务查询", async ({ conn }) => {
   await conn.query("CREATE TEMP TABLE user (id INT)");
-  await using t = conn.begin();
+  await using t = conn.begin("READ COMMITTED");
   const count = await t.query("SELECT * FROM user WHERE id= 1").rowCount();
 
   if (count) await t.query("SELECT 2");

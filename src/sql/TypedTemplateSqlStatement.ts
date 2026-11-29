@@ -6,7 +6,7 @@ import { NoDecoderError } from "@/internal/error.ts";
 import { FieldInfo } from "@/mod.ts";
 
 export let createTypedTemplateSqlStatement: <T>(
-  chunks: TemplateStringsArray,
+  chunks: readonly string[],
   args: unknown[],
   encoderMap: JSDataEncoderMap,
   decoder: ReadonlyMap<number, PgColumnDecoder<unknown>>,

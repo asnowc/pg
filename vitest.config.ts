@@ -4,5 +4,7 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
-  test: {},
+  test: {
+    setupFiles: ["./test/asserts/session.ts"],
+  },
 });

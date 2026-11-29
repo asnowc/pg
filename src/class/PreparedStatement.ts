@@ -1,6 +1,6 @@
 import type { JsDataEncoder } from "@/interface/js_data_encoder.ts";
 import type { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
-import type { FieldInfo } from "@/interface/Query/QueryReader.ts";
+import type { FieldInfo } from "@/interface/Query.ts";
 import { calcCStringByteLength } from "@/internal/string.ts";
 import { NullByteError } from "@/internal/error.ts";
 

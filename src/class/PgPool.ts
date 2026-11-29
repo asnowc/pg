@@ -288,7 +288,7 @@ export class PgPool
     );
   }
 
-  begin(mode?: TransactionMode): ITransaction {
+  begin(mode: TransactionMode): ITransaction {
     return new Transaction(this.#getSession(), this.#onRelease, mode);
   }
   open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {

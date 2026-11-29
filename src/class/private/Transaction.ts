@@ -23,7 +23,7 @@ export default class Transaction implements ITransaction {
   constructor(
     session: MaybePromise<PgSession>,
     private readonly onRelease: (writer: PgSession) => void,
-    readonly mode: TransactionMode = "READ COMMITTED",
+    readonly mode: TransactionMode,
   ) {
     const prepare = (session: PgSession) => {
       this.session = session;

@@ -40,7 +40,7 @@ test("SQL 错误后连接池仍可调度后续查询", async ({ pool }) => {
 });
 
 test("事务内查询与保存点回滚后提交，连接回到池中", async ({ pool }) => {
-  await using transaction = pool.begin();
+  await using transaction = pool.begin("READ COMMITTED");
   await transaction.query("CREATE TEMP TABLE queue_transaction_test (value integer)");
   await transaction.savePoint("one");
   await transaction.query("INSERT INTO queue_transaction_test VALUES (1)");
@@ -69,7 +69,7 @@ test("简单查询留下事务时自动回滚并拒绝复用该事务", async ({
 });
 
 test("事务查询出错后能回滚到保存点并继续执行", async ({ pool }) => {
-  await using transaction = pool.begin();
+  await using transaction = pool.begin("READ COMMITTED");
   await transaction.savePoint("before_error");
   await expect(transaction.query("SELECT 1 / 0")).rejects.toThrow();
   await transaction.rollbackTo("before_error");
