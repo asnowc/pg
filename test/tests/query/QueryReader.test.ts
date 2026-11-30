@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, vi } from "vitest";
 import { sql, test } from "@test/fixtures/db_connect.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
-import { QueryReader } from "@asla/pg";
+import { PgDatabaseError, QueryReader } from "@asla/pg";
 
 test("then() 查询成功时调用 resolve", async ({ conn }) => {
   const resolve = vi.fn();
@@ -80,13 +80,20 @@ test("异步迭代逐行返回数据并返回完成信息", async ({ conn }) => 
 });
 
 test("QueryReader 只能消费一次", async ({ conn }) => {
-  const reader = conn.query<{ value: number }>(sql`SELECT 1 AS value`);
+  const q1 = conn.query(`SELECT 1`);
 
-  const r1 = reader.rows();
-  const r2 = reader.rowCount();
+  const r1 = q1.rowCount();
+  const r2 = q1.rowCount();
   r2.catch(() => {});
-  await expect(r1).resolves.toEqual([{ value: 1 }]);
+  await expect(r1).resolves.toBe(1);
   await expect(r2).rejects.toThrow(new HandleUnavailableError("QueryReader has already been consumed"));
+
+  const q2 = conn.query(`SELECT 1/0`);
+  const r3 = q2.rowCount();
+  const r4 = q2.rowCount();
+  r4.catch(() => {});
+  await expect(r3).rejects.toThrow(PgDatabaseError);
+  await expect(r4).rejects.toThrow(new HandleUnavailableError("QueryReader has already been consumed"));
 });
 
 test("执行两条查询", async ({ conn }) => {
@@ -112,3 +119,17 @@ test("非 TypedSqlStatement 不支持 results 和 firstRow", async ({ conn }) =>
   await expect(reader.results()).rejects.toThrow("this method requires TypedSqlStatement");
   await expect(reader.firstRow()).rejects.toThrow("this method requires TypedSqlStatement");
 });
+
+test("查询错误时，应抛出 DatabaseError", async ({ conn }) => {
+  await expect(conn.query("SELECT 1/0").rowCount()).rejects.toThrow(PgDatabaseError);
+});
+test("查询错误时，Error 对象携带正确的调用堆栈", async ({ conn }) => {
+  const error: PgDatabaseError = await conn
+    .query("SELECT 1/0")
+    .rowCount()
+    .then(expectReject, (e) => e);
+  expect(error.stack, "stack 应被重写，能正确展示调用栈").include("throwRewrittenError");
+});
+function expectReject() {
+  throw new Error("Expected query to fail");
+}

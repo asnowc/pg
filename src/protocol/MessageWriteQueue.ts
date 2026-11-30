@@ -63,17 +63,17 @@ export class QueryWriteQueue {
     writeExtended(this.writer, statement);
     this.readQueue.push({ taskType: ReceiverType.StartTransaction });
   }
-  commitTransaction() {
+  commitTransaction(resolve?: OkCallBack, reject?: ErrorCallBack) {
     const statement = new PreparedStatement("COMMIT");
     writeExtended(this.writer, statement);
     this.readQueue.push({ taskType: ReceiverType.EndTransaction });
-    this.sync();
+    this.sync(resolve, reject);
   }
-  rollbackTransaction() {
+  rollbackTransaction(resolve?: OkCallBack, reject?: ErrorCallBack) {
     const statement = new PreparedStatement("ROLLBACK");
     writeExtended(this.writer, statement);
     this.readQueue.push({ taskType: ReceiverType.EndTransaction });
-    this.sync();
+    this.sync(resolve, reject);
   }
 
   terminate(): Promise<void> {
