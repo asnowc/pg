@@ -22,24 +22,16 @@ export class PgSession extends EventEmitter {
       stream,
       () => stream.closeWrite(),
       (cause: unknown) => {
-        const error = cause instanceof Error ? cause : new Error("PostgreSQL query write failed", { cause });
-        this.readQueue.fail(error);
-        this.destroy(error);
+        if (this.#closedInfo instanceof Error) {
+          // 这里可能是因为连接已被销毁，但是继续写入 queryWriter 导致数据写入错误
+          this.readQueue.fail(this.#closedInfo);
+        } else this.destroy(cause);
       },
     );
     this.queryWriter = new QueryWriteQueue(bufferWriterQueue, this.readQueue);
     const parser = new MessageParsers(config.maxMessageSize ?? DEFAULT_MAX_MESSAGE_SIZE);
     this.readQueue.init(parser, this.queryWriter);
 
-    stream.listenOnError((err) => {
-      if (this.closed) {
-        //这里可能是 this.destroy() 被调用导致 write error
-        this.readQueue.fail(err);
-      } else {
-        this.destroy(err);
-      }
-      this.emit("close");
-    });
     stream.startReadLoop(
       (buffer) => parser.next(buffer),
       () => {
@@ -48,11 +40,16 @@ export class PgSession extends EventEmitter {
             new UnexpectedEOFError("The EOF has been reached but the read queue has not been fully processed"),
           );
         }
-        if (!this.closed) {
+        if (!this.#closedInfo) {
           this.destroy(new UnexpectedEOFError("The EOF has been reached but the client has not called close"));
+          return;
+        } else if (this.#closedInfo instanceof Promise) {
+          this.#closedInfo = new Error("The session has been closed");
+          this.emit("close");
+          return;
         }
-        this.emit("close");
       },
+      (err) => this.destroy(err),
     );
   }
   readonly stream: DataStream;
@@ -72,10 +69,11 @@ export class PgSession extends EventEmitter {
   readonly queryWriter: QueryWriteQueue;
   private readonly readQueue = new QueryReadQueue(() => this.emit("idle"));
 
-  #closedInfo?: Promise<void> | true;
+  #closedInfo?: Promise<void> | Error;
   get closed(): boolean {
     return !!this.#closedInfo;
   }
+
   async close(): Promise<void> {
     if (!this.#closedInfo) {
       this.#closedInfo = this.queryWriter.terminate();
@@ -83,31 +81,27 @@ export class PgSession extends EventEmitter {
     await this.#closedInfo;
   }
 
-  destroy(error?: Error): void {
-    this.#closedInfo = true;
-    if (error) {
-      this.emit("error", error);
-    } else {
-      error = new SessionDestroyedError();
+  destroy(error?: unknown): void {
+    if (this.#closedInfo instanceof Error) {
+      return;
     }
-    this.readQueue.fail(error);
+    this.#closedInfo = new SessionDestroyedError(error);
     this.stream.destroy();
+    this.readQueue.fail(error instanceof Error ? error : this.#closedInfo);
+    this.emit("close", error);
   }
 }
 
 export interface PgSession {
-  on(event: "error", callback: () => void): void;
-  on(event: "close", callback: () => void): void;
+  on(event: "close", callback: (error?: Error) => void): void;
   on(event: "idle", callback: () => void): void;
   on(event: string, callback: Listener): void;
 
-  off(event: "error", callback: Listener): void;
   off(event: "close", callback: Listener): void;
   off(event: "idle", callback: Listener): void;
   off(event: string, callback: Listener): void;
 
-  emit(event: "error", error: unknown): boolean;
-  emit(event: "close"): boolean;
+  emit(event: "close", error?: Error): boolean;
   emit(event: "idle"): boolean;
   emit(event: string, ...args: unknown[]): boolean;
 }

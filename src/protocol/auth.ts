@@ -50,7 +50,6 @@ export async function startAuthentication(
       authOk = result;
     });
     let isDone = false;
-    conn.listenOnError(reject);
     parser.setFullParser(BackendMessageCode.ErrorResponse, (data) => {
       const errorMessage = decodeError(data);
       throw new PgAuthenticationError(errorMessage.fields.message);
@@ -61,7 +60,6 @@ export async function startAuthentication(
         throw new PgProtocolError("Unexpected transaction status: " + statusCode);
       }
       isDone = true;
-      conn.listenOnError(undefined);
       resolve();
     });
     conn.startReadLoop(
@@ -70,6 +68,7 @@ export async function startAuthentication(
         return isDone;
       },
       () => reject(new UnexpectedEOFError()),
+      reject,
     );
   });
   await authOk;

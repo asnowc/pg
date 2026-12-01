@@ -13,18 +13,13 @@ export class NetConnBufferStream extends WriteBuffer implements DataStream {
     this.reader = new ReadBuffer(new Uint8Array(options.readBufferSize ?? 16 * 1024));
   }
   private readonly reader: ReadBuffer;
-  #onError = (err: unknown) => {
-    if (this.onError) this.onError(err instanceof Error ? err : new Error(String(err)));
-    else console.error(new InternalError("Unhandled error in DenoBufferStream"));
-    this.destroy();
-  };
-  private onError?: (error: Error) => void;
-  listenOnError(onError?: (error: Error) => void): void {
-    if (onError && this.onError) throw new InternalError("Error listener already set");
-    this.onError = onError;
-  }
-  startReadLoop(onData: (buffer: ReadableBuffer) => boolean | void, onEnd: () => void) {
-    this.#startReadLoop(onData, onEnd).catch(this.#onError);
+
+  startReadLoop(
+    onData: (buffer: ReadableBuffer) => boolean | void,
+    onEnd: () => void,
+    onError: (error: unknown) => void,
+  ) {
+    this.#startReadLoop(onData, onEnd).catch(onError);
     return;
   }
   async #startReadLoop(onData: (buffer: ReadableBuffer) => boolean | void, onEnd: () => void) {

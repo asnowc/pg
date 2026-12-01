@@ -1,6 +1,5 @@
 import { Duplex } from "node:stream";
 import type { DataStream } from "@/internal/DataStream.ts";
-import { InternalError } from "@/internal/error.ts";
 import { type ReadableBuffer, ReadBuffer } from "@/internal/ReadBuffer.ts";
 import { WriteBuffer } from "@/internal/WriterBuffer.ts";
 
@@ -18,44 +17,64 @@ export class DuplexBufferStream extends WriteBuffer implements DataStream {
       options.writeBufferSize ?? 16 * 1024,
     );
     this.reader = new ReadBuffer(new Uint8Array(options.readBufferSize ?? 16 * 1024));
-    this.duplex.on("error", this.onError);
+    this.duplex.on("error", (err) => {
+      if (!this.onError) return;
+      const onError = this.onError;
+      this.clearListeners();
+      onError(err);
+    });
+    this.duplex.on("end", () => {
+      if (!this.onEnd) return;
+      const onEnd = this.onEnd;
+      this.clearListeners();
+      onEnd();
+    });
   }
   private readonly reader: ReadBuffer;
 
   private onDataNotice: (buffer: ReadableBuffer) => boolean | void = noListener;
-  private onEnd: () => void = noListener;
-  private onError = (error: unknown) => {
-    this.listeningOnError?.(error instanceof Error ? error : new Error(String(error)));
-  };
-  private listeningOnError?: (error: Error) => void;
-  listenOnError(onError?: (error: Error) => void): void {
-    if (onError && this.listeningOnError) throw new InternalError("Error listener already set");
-    this.listeningOnError = onError;
-  }
-  startReadLoop(onData: (buffer: ReadableBuffer) => boolean | void, onEnd: () => void): void {
+  private onEnd?: () => void;
+  private onError?: (error: unknown) => void;
+
+  private rest?: Uint8Array;
+  startReadLoop(
+    onData: (buffer: ReadableBuffer) => boolean | void,
+    onEnd: () => void,
+    onError: (error: unknown) => void,
+  ): void {
+    if (this.onDataNotice != noListener) {
+      throw new Error("Read loop already started");
+    }
+    if (!this.duplex.readable) {
+      if (this.duplex.readableEnded) {
+        onEnd();
+        return;
+      }
+      onError(this.duplex.errored);
+      return;
+    }
     this.onDataNotice = onData;
     this.onEnd = onEnd;
+    this.onError = onError;
+
     const rest = this.rest;
     if (rest) {
       this.rest = undefined;
-      if (this.onData(rest)) return;
+
+      try {
+        if (this.onData(rest)) return;
+      } catch (error) {
+        onError(error);
+        return;
+      }
     }
     this.duplex.on("data", this.onData);
-    this.duplex.on("end", this.onEnd);
   }
 
-  private onData = (chunk: Uint8Array): boolean => {
-    try {
-      return this.processData(chunk);
-    } catch (error) {
-      this.onError(error);
-      return true;
-    }
-  };
   /**
    * 如果返回 true ，表示暂停处理数据；如果返回 false ，表示继续处理数据。
    */
-  private processData(chunk: Uint8Array): boolean {
+  private onData = (chunk: Uint8Array): boolean => {
     const reader = this.reader;
     while (chunk.byteLength) {
       reader.compact();
@@ -75,15 +94,18 @@ export class DuplexBufferStream extends WriteBuffer implements DataStream {
         if (chunk.byteLength) {
           this.rest = chunk;
         }
-        this.duplex.off("data", this.onData);
-        this.duplex.off("end", this.onEnd);
-        this.onDataNotice = noListener;
+        this.clearListeners();
         return true;
       }
     }
     return false;
+  };
+  private clearListeners(): void {
+    this.onEnd = undefined;
+    this.onError = undefined;
+    this.duplex.off("data", this.onData);
+    this.onDataNotice = noListener;
   }
-  private rest?: Uint8Array;
 
   async closeWrite(): Promise<void> {
     await this.flush();

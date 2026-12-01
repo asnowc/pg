@@ -51,9 +51,6 @@ export default class Transaction implements ITransaction {
     this.#session = undefined;
     return writer;
   };
-  get isPending(): boolean {
-    return !!this.#sessionRef;
-  }
 
   query<T>(queryable: SqlStatement | TypedSqlStatement, options?: QueryOptions): IQueryReader<T> {
     return QueryReader.relatedQuery(this.#getWriterStrict, queryable, options);

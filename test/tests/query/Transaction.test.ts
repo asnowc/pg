@@ -7,7 +7,7 @@ import {
   sql,
   test,
 } from "@test/fixtures/db_connect.ts";
-import { HandleUnavailableError } from "@/internal/error.ts";
+import { HandleUnavailableError, SessionDestroyedError } from "@/internal/error.ts";
 
 test("提交事务持久化修改并释放连接", async ({ conn }) => {
   await createPublicTestTable(conn);
@@ -19,7 +19,6 @@ test("提交事务持久化修改并释放连接", async ({ conn }) => {
   const record = await transaction.query<any>(insetPublicTable(["1"])).firstRow();
   await expect(getPublicTestTableById(observer, record!.id)).resolves.toBeNull();
   await transaction.commit();
-  expect(transaction.isPending).toBe(false);
   await conn.query("SELECT 1");
   await expect(conn).not.sessionInTransaction();
   await expect(getPublicTestTableById(observer, record!.id)).resolves.toEqual({ id: record!.id, c: "1" });
@@ -31,7 +30,6 @@ test("回滚事务撤销修改并释放连接", async ({ conn }) => {
   await using transaction = conn.begin("READ COMMITTED");
   await transaction.query("INSERT INTO t VALUES (1)");
   await transaction.rollback();
-  expect(transaction.isPending).toBe(false);
   await expect(conn.query(`SELECT value FROM t`).rowCount()).resolves.toBe(0);
 });
 
@@ -68,10 +66,8 @@ test("无效保存点名称不会终止事务", async ({ conn }) => {
 
   await expect(transaction.savePoint("safe; ROLLBACK")).rejects.toThrow("Invalid save point name");
   await expect(transaction.rollbackTo("bad-name")).rejects.toThrow("Invalid save point name");
-  expect(transaction.isPending).toBe(true);
   await expect(conn).sessionInTransaction();
   await transaction.rollback();
-  expect(transaction.isPending).toBe(false);
   await expect(conn.query(`SELECT 1 AS value`).rowCount()).resolves.toBe(1);
 });
 
@@ -81,7 +77,6 @@ test("事务期间独占连接，结束后连接可再次使用", async ({ conn 
   await expect(conn).sessionInTransaction();
   await expect(conn.query("SELECT 1").info()).rejects.toThrow(new HandleUnavailableError("Session is locked"));
   await transaction.commit();
-  expect(transaction.isPending).toBe(false);
   await expect(conn.query(`SELECT 1`).rowCount()).resolves.toBe(1);
 });
 
@@ -99,6 +94,7 @@ test("独立连接检查事务状态不会中断正在使用的游标", async ({
 test("释放事务失败时，应销毁连接并抛出错误", async ({ conn }) => {
   const transaction = conn.begin("READ COMMITTED");
   const cursor = transaction.open(sql`SELECT 1`);
-  await expect(transaction[Symbol.asyncDispose]()).rejects.toThrow();
-  expect(conn.closed).toBe(true);
+  await expect(transaction[Symbol.asyncDispose]()).rejects.toThrow(HandleUnavailableError);
+  expect(conn.closed, "连接应已关闭").toBe(true);
+  await expect(cursor.read(1)).rejects.toThrow(SessionDestroyedError);
 });

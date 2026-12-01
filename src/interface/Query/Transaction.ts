@@ -60,11 +60,6 @@ export interface Transaction extends SingleQueryOperation, CursorQueryOperation,
    * @since 0.3.0
    */
   commit(): Promise<void>;
-  /**
-   * @since 0.3.0
-   * 返回事务是否仍然处于挂起状态，即是否尚未提交或回滚。
-   */
-  get isPending(): boolean;
 }
 /**
  * @public

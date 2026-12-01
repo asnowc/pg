@@ -12,7 +12,13 @@ export let createPgConnection: (session: PgSession) => PgConnection;
 export class PgConnection extends ConnQueryOperation implements AsyncDisposable, SingleQueryOperation {
   private constructor(session: PgSession) {
     const promise = Promise.withResolvers<void>();
-    super(session, promise.resolve, promise.reject);
+    super(session, (error?: Error) => {
+      if (error) {
+        promise.reject(error);
+      } else {
+        promise.resolve();
+      }
+    });
     this.finished = promise.promise;
   }
   #getSession() {

@@ -25,8 +25,8 @@ export class SessionClosedError extends Error {
   }
 }
 export class SessionDestroyedError extends Error {
-  constructor() {
-    super("The PostgreSQL session has been destroyed");
+  constructor(cause?: unknown) {
+    super("The PostgreSQL session has been destroyed", { cause });
   }
 }
 

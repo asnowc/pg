@@ -53,9 +53,7 @@ export const test = viTest.extend<BaseContext>({
   },
   async conn({}, use) {
     await using connection = await connectFromNet(PUBLIC_DB_CONNECT_INFO);
-    connection.finished.catch((err) => {
-      console.error(err);
-    });
+    connection.finished.catch((err) => {});
     await use(connection);
   },
   async pool({}, use) {

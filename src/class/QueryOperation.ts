@@ -66,19 +66,14 @@ export class QueryOperation
   }
 }
 export class ConnQueryOperation extends QueryOperation {
-  constructor(session: PgSession, onFinished?: () => void, onError?: () => void) {
+  constructor(session: PgSession, onFinished?: (error?: Error) => void) {
     super(() => this.#getSession());
     this.#session = session;
     if (onFinished) {
       session.on("close", onFinished);
       this.#onFinished = onFinished;
     }
-    if (onError) {
-      session.on("error", onError);
-      this.#onError = onError;
-    }
   }
-  #onError?: () => void;
   #onFinished?: () => void;
   #session?: PgSession;
 
@@ -101,8 +96,6 @@ export class ConnQueryOperation extends QueryOperation {
       session.off("close", onFinished);
       onFinished();
     }
-    const onError = operation.#onError;
-    if (onError) session.off("error", onError);
     return session;
   }
 }

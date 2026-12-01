@@ -81,6 +81,7 @@ async function negotiateTls<T>(
       () => {
         reject(new UnexpectedEOFError());
       },
+      reject,
     );
   });
 }
