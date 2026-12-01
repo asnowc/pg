@@ -25,6 +25,7 @@ export default class Transaction implements ITransaction {
     private readonly onRelease: (writer: PgSession) => void,
     readonly mode: TransactionMode,
   ) {
+    this.#sessionRef = session;
     const prepare = (session: PgSession) => {
       this.#session = session;
       this.#sessionRef = session;
@@ -32,14 +33,13 @@ export default class Transaction implements ITransaction {
       return session;
     };
     if (session instanceof Promise) {
-      session = session.then(prepare);
-      session.catch(() => {});
+      session.then(prepare, () => {});
+      this.#session = session;
     } else {
-      session = prepare(session);
+      prepare(session);
     }
-    this.#session = session;
-    this.#sessionRef = session;
   }
+  /** 存在表示事务是否仍然持有对会话的引用 */
   #sessionRef?: MaybePromise<PgSession>;
   #session?: MaybePromise<PgSession>;
   #getWriterStrict = () => {
@@ -70,21 +70,17 @@ export default class Transaction implements ITransaction {
     await QueryReader.relatedQuery(this.#getWriterStrict, `ROLLBACK TO SAVEPOINT ${name}`);
   }
   #closing?: Promise<void>;
-  async #end(commit: boolean): Promise<void> {
-    await processMaybePromise(this.#getWriterStrict(), (session) => this.#sendEnd(session, commit));
-  }
+
   async #sendEnd(session: PgSession, commit: boolean): Promise<void> {
+    if (this.#closing) throw new Error("Transaction is closing");
     this.#closing = new Promise<void>((resolve, reject) => {
-      const onSuccess = () => {
-        resolve();
-        this.onRelease(session);
-      };
       commit
-        ? session.queryWriter.commitTransaction(onSuccess, reject)
-        : session.queryWriter.rollbackTransaction(onSuccess, reject);
+        ? session.queryWriter.commitTransaction(resolve, reject)
+        : session.queryWriter.rollbackTransaction(resolve, reject);
     });
     try {
       await this.#closing;
+      this.onRelease(session);
     } catch (error) {
       session.destroy(error instanceof Error ? error : new Error(String(error)));
       throw new Error("Transaction end failed", { cause: error });
@@ -94,17 +90,17 @@ export default class Transaction implements ITransaction {
     }
   }
 
-  commit(): Promise<void> {
-    return this.#end(true);
+  async commit(): Promise<void> {
+    await processMaybePromise(this.#transferGetWriter(), (session) => this.#sendEnd(session, true));
   }
 
-  rollback(): Promise<void> {
-    return this.#end(false);
+  async rollback(): Promise<void> {
+    await processMaybePromise(this.#transferGetWriter(), (session) => this.#sendEnd(session, false));
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
     if (!this.#sessionRef) return; // released
-    if (this.#closing) return this.#closing; // ending
+    if (this.#closing) return await this.#closing; // ending
 
     const isLocked = !this.#session;
     this.#session = undefined;

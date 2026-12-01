@@ -107,5 +107,7 @@ export function createPublicTestTable(conn: SingleQueryOperation) {
 }
 export function insetPublicTable(data: string[]) {
   const values = data.map((d) => `('${d}')`).join(",");
-  return sql.create(`INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`);
+  return sql.create<{ id: number; c: string }>(
+    `INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`,
+  );
 }

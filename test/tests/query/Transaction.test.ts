@@ -85,3 +85,14 @@ test("不执行任何操作", async ({ conn }) => {
   await t.commit();
   await expect(conn).not.sessionInTransaction();
 });
+
+test("事务并发查询", async ({ conn }) => {
+  await createPublicTestTable(conn);
+
+  await using t = conn.begin("READ COMMITTED");
+  const [r1] = await Promise.all([t.query(insetPublicTable(["a"])).firstRow(), t.commit()]);
+  await expect(conn).not.sessionInTransaction();
+
+  await using conn2 = await createConn();
+  await expect(getPublicTestTableById(conn2, r1!.id)).resolves.toEqual({ id: r1!.id, c: "a" });
+});

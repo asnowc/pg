@@ -15,16 +15,14 @@ export default class Cursor<T> implements ICursor<T> {
   ) {
     this.#portal = new StatementPortal(queryable, options);
     const prepare = (session: PgSession) => {
-      const { queryWriter } = session;
       this.#session = session;
-      queryWriter.prepare(this.#portal);
-      return session;
+      session.queryWriter.prepare(this.#portal);
     };
     if (session instanceof Promise) {
-      session.catch(() => {});
-      this.#session = session.then(prepare);
+      session.then(prepare, () => {});
+      this.#session = session;
     } else {
-      this.#session = prepare(session);
+      prepare(session);
     }
   }
   #session?: MaybePromise<PgSession>;

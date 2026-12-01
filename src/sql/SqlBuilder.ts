@@ -17,7 +17,7 @@ import { PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
 export interface SqlGenerator extends SqlGeneratorPrototype {
   <T = unknown>(chunks: TemplateStringsArray, ...args: unknown[]): TypedTemplateSqlStatement<T>;
   raw(value: string): String;
-  create(value: string): TypedTemplateSqlStatement;
+  create<T = unknown>(value: string): TypedTemplateSqlStatement<T>;
 }
 /**
  * @since 0.2.5

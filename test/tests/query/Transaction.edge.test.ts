@@ -42,3 +42,9 @@ test("事务关闭中， Symbol.asyncDispose 应等待事务关闭", async ({ co
   }
   await expect(conn.query(`SELECT * FROM t`).rowCount()).resolves.toBe(1);
 });
+test("立即释放事务", async ({ conn }) => {
+  await conn.query("CREATE TEMP TABLE t (value integer)");
+  const t = conn.begin("READ COMMITTED");
+  await t.rollback();
+  await expect(conn).not.sessionInTransaction();
+});
