@@ -25,7 +25,7 @@ expect.extend({
           ? ConnQueryOperation.getSession(received)
           : undefined;
     if (!session) throw new TypeError("sessionInTransaction expects a PgConnection or PgSession");
-    if (session.closed) throw new Error("Cannot inspect a closed PgSession");
+    if (session.ended) throw new Error("Cannot inspect a closed PgSession");
     if (session.processId === null) throw new Error("Cannot inspect a PgSession without a process ID");
     await using observer = await createConn();
     const status = await observer

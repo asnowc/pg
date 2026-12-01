@@ -113,8 +113,7 @@ export class BufferWriterQueue {
           break;
         }
         default:
-          this.clear();
-          this.onError(new Error(`Unknown queue item type: ${item}`));
+          this.onWriteError(new Error(`Unknown queue item type: ${item}`));
           return;
       }
     }
@@ -128,6 +127,7 @@ export class BufferWriterQueue {
     this.pendingWrite = undefined;
   };
   private onWriteError = (error: unknown) => {
+    this.pendingWrite = undefined;
     this.clear();
     this.onError(error);
   };

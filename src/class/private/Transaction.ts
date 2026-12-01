@@ -7,7 +7,7 @@ import type {
   TransactionMode,
 } from "@/interface/Query.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
-import { HandleUnavailableError, throwRewrittenError } from "@/internal/error.ts";
+import { HandleUnavailableError } from "@/internal/error.ts";
 import { PgSession } from "@/protocol.ts";
 import Cursor from "./Cursor.ts";
 import { TypedSqlStatement } from "../PreparedStatement.ts";
@@ -71,29 +71,27 @@ export default class Transaction implements ITransaction {
   }
   #closing?: Promise<void>;
   async #end(commit: boolean): Promise<void> {
-    if (!this.#sessionRef || this.#closing) {
-      throw new Error("Transaction cannot be ended at this time");
-    }
-    this.#closing = processMaybePromise(this.#transferGetWriter(), (session) => {
-      return new Promise<void>((resolve, reject) => {
-        const onSuccess = () => {
-          resolve();
-          this.#sessionRef = undefined;
-          this.#closing = undefined;
-          this.onRelease(session);
-        };
-        const onError = (error: unknown) => {
-          reject(error);
-          this.#sessionRef = undefined;
-          this.#closing = undefined;
-          session.destroy(error instanceof Error ? error : new Error(String(error)));
-        };
-        commit
-          ? session.queryWriter.commitTransaction(onSuccess, onError)
-          : session.queryWriter.rollbackTransaction(onSuccess, onError);
-      }).catch(throwRewrittenError);
+    await processMaybePromise(this.#getWriterStrict(), (session) => this.#sendEnd(session, commit));
+  }
+  async #sendEnd(session: PgSession, commit: boolean): Promise<void> {
+    this.#closing = new Promise<void>((resolve, reject) => {
+      const onSuccess = () => {
+        resolve();
+        this.onRelease(session);
+      };
+      commit
+        ? session.queryWriter.commitTransaction(onSuccess, reject)
+        : session.queryWriter.rollbackTransaction(onSuccess, reject);
     });
-    await this.#closing;
+    try {
+      await this.#closing;
+    } catch (error) {
+      session.destroy(error instanceof Error ? error : new Error(String(error)));
+      throw new Error("Transaction end failed", { cause: error });
+    } finally {
+      this.#sessionRef = undefined;
+      this.#closing = undefined;
+    }
   }
 
   commit(): Promise<void> {
@@ -107,13 +105,17 @@ export default class Transaction implements ITransaction {
   async [Symbol.asyncDispose](): Promise<void> {
     if (!this.#sessionRef) return; // released
     if (this.#closing) return this.#closing; // ending
-    if (this.#session) return this.#end(false); // pending
 
-    // locked
-    await processMaybePromise(this.#sessionRef, (session) => {
-      const error = new HandleUnavailableError("Transaction is locked and cannot be ended");
-      session.destroy(error);
-      throw error;
+    const isLocked = !this.#session;
+    this.#session = undefined;
+    return processMaybePromise(this.#sessionRef, (session) => {
+      if (session.closed) return;
+      if (isLocked) {
+        const error = new HandleUnavailableError("Transaction is locked and cannot be ended");
+        session.destroy(error);
+        throw error;
+      }
+      return this.#sendEnd(session, false);
     });
   }
 }

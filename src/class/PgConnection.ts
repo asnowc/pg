@@ -32,7 +32,7 @@ export class PgConnection extends ConnQueryOperation implements AsyncDisposable,
   get closed(): boolean {
     const session = this.#getSession();
     if (!session) return true;
-    return session.closed;
+    return session.ended;
   }
   readonly finished: Promise<void>;
   close(): Promise<void> {

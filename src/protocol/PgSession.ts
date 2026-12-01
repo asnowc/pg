@@ -70,8 +70,11 @@ export class PgSession extends EventEmitter {
   private readonly readQueue = new QueryReadQueue(() => this.emit("idle"));
 
   #closedInfo?: Promise<void> | Error;
-  get closed(): boolean {
+  get ended(): boolean {
     return !!this.#closedInfo;
+  }
+  get closed(): boolean {
+    return this.#closedInfo instanceof Error;
   }
 
   async close(): Promise<void> {

@@ -162,7 +162,7 @@ export class PgPool
     this.#onSessionIdle(session);
   }
   #onRelease = (session: PgSession) => {
-    if (session.closed) return;
+    if (session.ended) return;
     if (session.pendingQueyNumber === 0) this.#onSessionIdle(session);
     else this.#pipeline.add(session);
   };

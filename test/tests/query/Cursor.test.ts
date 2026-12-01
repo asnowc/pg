@@ -2,7 +2,7 @@ import { expect, vi } from "vitest";
 import { sql, test } from "@test/fixtures/db_connect.ts";
 
 test("按批读取游标并在完成后归还连接", async ({ pool }) => {
-  const cursor = await pool.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  const cursor = pool.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
 
   expect(pool.totalCount).toBe(1);
   expect(pool.idleCount).toBe(0);
@@ -15,7 +15,7 @@ test("按批读取游标并在完成后归还连接", async ({ pool }) => {
 });
 
 test("显式关闭游标会归还连接且重复关闭安全", async ({ pool }) => {
-  const cursor = await pool.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  const cursor = pool.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
 
   expect(await cursor.readRows(1)).toEqual([{ value: 1 }]);
   expect(pool.idleCount).toBe(0);
@@ -34,7 +34,7 @@ test("异步迭代完整读取", async ({ pool }) => {
   await vi.waitFor(() => expect(pool.idleCount).toBe(1));
 });
 test("异步迭代提前退出会关闭游标并归还连接", async ({ pool }) => {
-  const cursor = await pool.open<{ value: number }>(sql`SELECT generate_series(1, 4) AS value`);
+  const cursor = pool.open<{ value: number }>(sql`SELECT generate_series(1, 4) AS value`);
 
   for await (const row of cursor.eachRow(1)) {
     expect(row).toEqual({ value: 1 });

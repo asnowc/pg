@@ -132,7 +132,7 @@ test("close 在服务端 EOF 到达前不会完成", async () => {
   onServerEnd.mockImplementationOnce(() => {});
   const closing = pool.close();
   await vi.waitFor(() => expect(stream.closeWrite).toHaveBeenCalledTimes(1));
-  expect(session.closed).toBe(true);
+  expect(session.ended).toBe(true);
   expect(pool.totalCount).toBe(1);
   await expectPending(closing);
 
