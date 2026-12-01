@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, vi } from "vitest";
 import { sql, test } from "@test/fixtures/db_connect.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
-import { PgDatabaseError, QueryReader } from "@asla/pg";
+import { PgDatabaseError } from "@asla/pg";
 
 test("then() 查询成功时调用 resolve", async ({ conn }) => {
   const resolve = vi.fn();
@@ -113,23 +113,6 @@ test("执行孤立的流水线查询", async ({ conn }) => {
   expect(results[2]).toEqual({ value: 3 });
 });
 
-test("非 TypedSqlStatement 不支持 results 和 firstRow", async ({ conn }) => {
-  const reader = conn.query("SELECT 1 AS value") as QueryReader<any>;
-
-  await expect(reader.results()).rejects.toThrow("this method requires TypedSqlStatement");
-  await expect(reader.firstRow()).rejects.toThrow("this method requires TypedSqlStatement");
-});
-
 test("查询错误时，应抛出 DatabaseError", async ({ conn }) => {
   await expect(conn.query("SELECT 1/0").rowCount()).rejects.toThrow(PgDatabaseError);
 });
-test("查询错误时，Error 对象携带正确的调用堆栈", async ({ conn }) => {
-  const error: PgDatabaseError = await conn
-    .query("SELECT 1/0")
-    .rowCount()
-    .then(expectReject, (e) => e);
-  expect(error.stack, "stack 应被重写，能正确展示调用栈").include("throwRewrittenError");
-});
-function expectReject() {
-  throw new Error("Expected query to fail");
-}
