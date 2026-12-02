@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 import { sql, test } from "@test/fixtures/db_connect.ts";
 import { HandleUnavailableError, SessionDestroyedError } from "@/internal/error.ts";
+import { getRejectError } from "@test/utils/error.ts";
 
 test("无效保存点名称不会终止事务", async ({ conn }) => {
   await using t = conn.begin("READ COMMITTED");
@@ -17,19 +18,18 @@ test("释放事务失败时，应销毁连接并抛出错误", async ({ conn }) 
   const cursor = t.open(sql`SELECT 1`);
   await expect(t[Symbol.asyncDispose]()).rejects.toThrow(HandleUnavailableError);
   expect(conn.closed, "连接应已关闭").toBe(true);
-  await expect(cursor.read(1)).rejects.toThrow(SessionDestroyedError);
+  const error = await getRejectError(cursor.read(1));
+  expect(error, "应包含调用栈信息").stackIncludeFile(import.meta.filename);
+  expect(error.cause, "链接被销毁").instanceof(SessionDestroyedError);
 });
 
 test("如果连接被销毁，Symbol.asyncDispose 不应抛出异常", async ({ conn }) => {
   const t = conn.begin("READ COMMITTED");
   conn.destroy();
   await new Promise((resolve) => setTimeout(resolve, 10));
-  const error = await t
-    .query("SELECT 1")
-    .then(() => null)
-    .catch((e) => e);
+  const error = await getRejectError(t.query("SELECT 1").then());
   expect(error).toBeInstanceOf(Error);
-  expect((error as Error).cause).toBeInstanceOf(SessionDestroyedError);
+  expect(error.cause).toBeInstanceOf(SessionDestroyedError);
 
   await expect(t[Symbol.asyncDispose](), "asyncDispose() 应不抛出异常").resolves.toBeUndefined();
 });

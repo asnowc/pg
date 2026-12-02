@@ -11,6 +11,9 @@ declare module "vitest" {
   interface Assertion<R extends void | Promise<void> = void, T = unknown> {
     /** 使用新连接检查 Session 的事务状态；传入 mode 时查询隔离级别，此时不要与同一 Session 上的查询或游标并发使用。 */
     sessionInTransaction(mode?: TransactionMode): Promise<void>;
+
+    /** 断言 Error 的堆栈包含指定文件，支持文件名或完整路径。 */
+    stackIncludeFile(filename: string): void;
   }
 }
 
@@ -58,3 +61,23 @@ expect.extend({
     };
   },
 });
+
+expect.extend({
+  stackIncludeFile(received: unknown, filename: string) {
+    if (!(received instanceof Error)) throw new TypeError("stackIncludeFile expects an Error");
+    if (!received.stack) throw new Error("Error does not have a stack trace");
+    const list = received.stack.split("\n").slice(1);
+    const pattern = getStackIncludeRegExp(filename);
+    return {
+      expected: filename,
+      actual: received.stack,
+      pass: list.some((line) => pattern.test(line)),
+      message: () =>
+        `expected error stack ${this.isNot ? "not " : ""}to include file ${this.utils.printExpected(filename)}\nReceived: ${this.utils.printReceived(received.stack)}`,
+    };
+  },
+});
+function getStackIncludeRegExp(fileName: string) {
+  const escaped = fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`${fileName.startsWith("/") ? "" : "/"}${escaped}:`);
+}

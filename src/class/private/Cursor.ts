@@ -1,10 +1,11 @@
-import { Cursor as ICursor, QueryOptions, CursorQueryResult, CursorReadResult } from "@/interface/Query.ts";
+import { Cursor as ICursor, QueryOptions, CursorReadResult } from "@/interface/Query.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { StatementPortal } from "@/protocol.ts";
 import { QueryParserResult } from "@/protocol/QueryPortal.ts";
 import { TypedSqlStatement } from "../PreparedStatement.ts";
+import { PgDatabaseError } from "@/error.ts";
 
 export default class Cursor<T> implements ICursor<T> {
   constructor(
@@ -14,99 +15,130 @@ export default class Cursor<T> implements ICursor<T> {
     options: QueryOptions = {},
   ) {
     this.#portal = new StatementPortal(queryable, options);
+    this.#session = session;
     const prepare = (session: PgSession) => {
       this.#session = session;
       session.queryWriter.prepare(this.#portal);
     };
     if (session instanceof Promise) {
-      session.then(prepare, () => {});
+      session.then(prepare, (e) => {
+        this.#result = e instanceof Error ? e : new Error(e);
+      });
       this.#session = session;
     } else {
       prepare(session);
     }
   }
-  #session?: MaybePromise<PgSession>;
-  #getSession() {
-    if (!this.#session) throw new HandleUnavailableError("Cursor is closed");
-    return this.#session;
-  }
   #portal: StatementPortal;
+  /** 如果不存在，表示游标已关闭或正在关闭（持有连接已释放） */
+  #session: MaybePromise<PgSession>;
+  #result?: Promise<void> | undefined | true | Error;
+
   async readRows(maxRows: number): Promise<T[]> {
-    if (!this.#session) return [];
-    checkMaxRow(maxRows);
-    const { rows } = await this.#read(maxRows, this.#session);
+    const { rows } = await this.read(maxRows);
     return rows;
   }
   rowsRead = 0;
-  async read(maxRows: number): Promise<CursorQueryResult<T> | CursorReadResult<T>> {
+  async read(maxRows: number): Promise<CursorReadResult<T>> {
+    if (this.#result === true || this.#result instanceof Promise)
+      return { hasMore: false, rows: [], fields: this.#portal.fields ?? [], notices: [] };
+    if (this.#result instanceof Error) throw this.#result;
+
     checkMaxRow(maxRows);
-    return this.#read(maxRows, this.#getSession());
+    return processMaybePromise(this.#session, (session) => this.#read(maxRows, session));
   }
-  async #read(maxRows: number, session: MaybePromise<PgSession>): Promise<CursorQueryResult<T> | CursorReadResult<T>> {
-    const result = await processMaybePromise(session, ({ queryWriter }) => {
-      return new Promise<QueryParserResult<any>>((resolve, reject) => {
-        queryWriter.execute(this.#portal, maxRows);
-        queryWriter.flush();
-        //TODO: 当前并发执行 read 会导致回调被覆盖，需要支持并发 execute
-        this.#portal.resolve = (data) => {
-          resolve(data);
-        };
-        this.#portal.reject = (error) => {
-          reject(error);
-          this.#ended = this.close();
-          this.#ended.catch(() => {});
-        };
+  #reading: boolean = false;
+  async #read(maxRows: number, session: PgSession): Promise<CursorReadResult<T>> {
+    if (this.#reading) throw new Error("Concurrent read is not allowed"); //! 当前并发执行 read 会导致回调被覆盖，所以不能并行 read()，且并行 read 在游标中无意义
+    this.#reading = true;
+    let result: QueryParserResult<any>;
+    try {
+      result = await new Promise<QueryParserResult<any>>((resolve, reject) => {
+        session.queryWriter.execute(this.#portal, maxRows);
+        session.queryWriter.flush();
+        this.#portal.resolve = resolve;
+        this.#portal.reject = reject;
       });
-    });
+    } catch (error) {
+      if (error instanceof PgDatabaseError) {
+        Error.captureStackTrace(error);
+        this.#result = error;
+        this.#release(session);
+      } else {
+        error = new Error("Cursor read failed", { cause: error });
+        this.#destroy(session, error);
+      }
+      throw error;
+    } finally {
+      this.#reading = false;
+    }
     this.rowsRead += result.rows.length;
     if (result.completed) {
-      const session = this.#session as PgSession;
-      session.queryWriter.sync();
-      this.#ended = true;
+      this.#result = true;
       this.#release(session);
       return {
         hasMore: false,
         fields: result.fields,
         notices: result.notices,
-        rowCount: result.rowCount,
         rows: result.rows,
       };
     } else {
-      return { hasMore: true, rows: result.rows, fields: result.fields };
+      return { hasMore: true, rows: result.rows, fields: result.fields, notices: result.notices };
     }
   }
   async *eachRow(batchRows: number): AsyncIterable<T> {
     checkMaxRow(batchRows);
-    let rows: CursorQueryResult<T> | CursorReadResult<T>;
-    const session = this.#getSession();
-    try {
-      do {
-        rows = await this.#read(batchRows, session);
-        yield* rows.rows;
-      } while (this.#session);
-    } finally {
-      if (!this.#ended) await this.close();
-    }
+    let rows: CursorReadResult<T>;
+    const session = await this.#session;
+    if (this.closed) throw new HandleUnavailableError("Cursor is closed");
+    do {
+      rows = await this.#read(batchRows, session);
+      yield* rows.rows;
+    } while (!this.closed);
   }
   #release(session: PgSession) {
-    this.#session = undefined;
+    session.queryWriter.sync();
     this.onRelease(session);
   }
-  #ended?: Promise<void> | undefined | true;
-  async close(): Promise<void> {
-    if (this.#ended == undefined) {
-      this.#ended = processMaybePromise(this.#getSession(), (session) => {
-        return new Promise<void>((resolve, reject) => {
-          session.queryWriter.closePortal(this.#portal, resolve, reject);
-          session.queryWriter.sync();
-          this.#release(session);
-        });
-      });
-    }
-    await this.#ended;
+  #destroy(session: PgSession, error: unknown) {
+    this.#result = error instanceof Error ? error : new Error(String(error));
+    session.destroy(error);
   }
-  [Symbol.asyncDispose](): Promise<void> {
-    return this.close();
+  get closed() {
+    return !!this.#result;
+  }
+  #close(session: PgSession): Promise<void> {
+    this.#result = new Promise<void>((resolve, reject) => {
+      session.queryWriter.closePortal(
+        this.#portal,
+        () => {
+          resolve();
+          this.#result = true;
+          this.#release(session);
+        },
+        (e) => {
+          reject(e);
+          this.#destroy(session, e);
+        },
+      );
+      session.queryWriter.flush();
+    });
+    return this.#result;
+  }
+
+  async close(): Promise<void> {
+    if (this.#result === true) return;
+    if (this.#result instanceof Promise) return this.#result;
+    if (this.#result instanceof Error) throw this.#result;
+    await processMaybePromise(this.#session, (session) => this.#close(session));
+  }
+  async [Symbol.asyncDispose](): Promise<void> {
+    if (this.#result === true || this.#result instanceof Error) return;
+    if (this.#result instanceof Promise) return this.#result.catch(() => {});
+    return processMaybePromise(this.#session, (session) => {
+      if (session.closed) return;
+      return this.#close(session);
+    });
   }
 }
 function checkMaxRow(maxRows: number) {

@@ -2,7 +2,10 @@ import { TypedSqlStatement } from "@/class.ts";
 import { QueryOptions } from "./Query.ts";
 import { QueryResultInfo } from "./Common.ts";
 
-/** @public */
+/**
+ * @public
+ * @since 0.3.0
+ */
 export type CursorQueryOperation = {
   /**
    * 打开一个服务端游标，以批量方式读取单条 SQL 查询的结果。
@@ -24,7 +27,10 @@ export type CursorQueryOperation = {
    */
   open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): Cursor<T>;
 };
-/** @public */
+/**
+ * @public
+ * @since 0.3.0
+ */
 export interface Cursor<T> extends AsyncDisposable {
   /**
    * 已从 PostgreSQL 服务端读取的行数。
@@ -32,6 +38,13 @@ export interface Cursor<T> extends AsyncDisposable {
    * 该计数包含已预取但尚未由异步迭代器产出的行。
    */
   get rowsRead(): number;
+  /**
+   * 指示游标是否已关闭。
+   *
+   * 当游标已正常读取完全部结果或被显式关闭后，该属性为 `true`。
+   * 一到显示关闭后，该属性也会为 `true`。
+   */
+  get closed(): boolean;
   /**
    * 提前终止读取，关闭游标。
    *
@@ -77,7 +90,7 @@ export interface Cursor<T> extends AsyncDisposable {
    * @param maxRows 本次最多读取的行数，必须为大于 `0` 的整数。
    * @returns 包含本次读取结果的对象；`hasMore` 为 `true` 时表示还有更多数据。
    */
-  read(maxRows: number): Promise<CursorQueryResult<T> | CursorReadResult<T>>;
+  read(maxRows: number): Promise<CursorReadResult<T>>;
 
   /**
    * 按批次读取行数据，并逐行产出。
@@ -88,12 +101,8 @@ export interface Cursor<T> extends AsyncDisposable {
    */
   eachRow(batchRows: number): AsyncIterable<T>;
 }
-export type CursorQueryResult<T> = QueryResultInfo & {
-  hasMore: false;
-  rows: T[];
-};
 
-export type CursorReadResult<T> = Pick<QueryResultInfo, "fields"> & {
-  hasMore: true;
+export type CursorReadResult<T> = Pick<QueryResultInfo, "fields" | "notices"> & {
+  hasMore: boolean;
   rows: T[];
 };
