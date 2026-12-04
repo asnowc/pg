@@ -16,13 +16,13 @@ test("连接池关闭后再执行查询或借用会抛出异常", async () => {
   const borrowing = pool.borrow();
   await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1));
   const closePromise = pool.close();
-  await expect(pool.query("SELECT 1").rows()).rejects.toThrow("Pool is closed");
+  await expect(pool.query("SELECT 1")).rejects.toThrow("Pool is closed");
   await expect(pool.borrow()).rejects.toThrow("Pool is closed");
   creating.resolve(createMockConnection(1).conn);
   const connection = await borrowing;
   connection.release();
   await closePromise;
-  await expect(pool.query("SELECT 1").rows()).rejects.toThrow("Pool is closed");
+  await expect(pool.query("SELECT 1")).rejects.toThrow("Pool is closed");
   await expect(pool.borrow()).rejects.toThrow("Pool is closed");
 });
 
@@ -36,7 +36,7 @@ test("空池关闭和重复关闭不会创建连接", async () => {
   expect(pool.closed).toBe(true);
   expect(create).not.toHaveBeenCalled();
   await expect(pool.borrow()).rejects.toThrow("Pool is closed");
-  await expect(pool.query("SELECT 1").rows()).rejects.toThrow("Pool is closed");
+  await expect(pool.query("SELECT 1")).rejects.toThrow("Pool is closed");
 });
 
 test("close 等待借用连接释放，并让重复关闭共同等待", async () => {

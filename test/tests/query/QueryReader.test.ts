@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, vi } from "vitest";
 import { sql, test } from "@test/fixtures/db_connect.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
-import { PgDatabaseError } from "@asla/pg";
+import { PgDatabaseError, QueryReader } from "@asla/pg";
 import { getRejectError } from "@test/utils/error.ts";
 
 test("then() 查询成功时调用 resolve", async ({ conn }) => {
@@ -118,4 +118,11 @@ test("查询错误时，应抛出 DatabaseError", async ({ conn }) => {
   const error = await getRejectError(conn.query("SELECT 1/0").then());
   expect(error, "应为 PgDatabaseError 实例").toBeInstanceOf(PgDatabaseError);
   expect(error).stackIncludeFile(import.meta.filename);
+});
+
+test("非 TypedSqlStatement 不支持 results 和 firstRow", async ({ conn }) => {
+  const reader = conn.query("SELECT 1 AS value") as QueryReader<any>;
+
+  await expect(reader.results()).rejects.toThrow("this method requires TypedSqlStatement");
+  await expect(reader.firstRow()).rejects.toThrow("this method requires TypedSqlStatement");
 });

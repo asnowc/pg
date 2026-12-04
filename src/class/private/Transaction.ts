@@ -100,7 +100,7 @@ export default class Transaction implements ITransaction {
 
   async [Symbol.asyncDispose](): Promise<void> {
     if (!this.#sessionRef) return; // released
-    if (this.#closing) return await this.#closing; // ending
+    if (this.#closing) return this.#closing.catch(() => {}); // ending
 
     const isLocked = !this.#session;
     this.#session = undefined;

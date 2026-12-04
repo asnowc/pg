@@ -13,6 +13,7 @@ import {
   MultipleQueryReader as IMultipleQueryReader,
   SqlStatements,
   MultipleQueryOptions,
+  QueryInfoReader,
 } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "./PreparedStatement.ts";
 import {
@@ -279,7 +280,7 @@ export class PgPool
     return createPgPoolConnection(session, this.#onRelease);
   }
   query<T>(queryable: TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
-  query<T>(queryable: SqlStatement, options?: PoopQueryOptions): IQueryReader<T>;
+  query<T>(queryable: SqlStatement, options?: PoopQueryOptions): QueryInfoReader;
   query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
     return QueryReader.isolationQuery(
       this.#maxPipeline ? this.#getSessionForPipeline : this.#getSession,

@@ -11,8 +11,8 @@ async function expectPending(promise: Promise<unknown>) {
 test("pipeline 查询仅在 idle 后进入 free，借用连接不与其共享", async () => {
   const { pool, connections } = createHarness({ maxCount: 1, maxPipeline: 2 });
   await pool.prepareConnection(1);
-  const first = pool.query("SELECT 1").rows();
-  const second = pool.query("SELECT 2").rows();
+  const first = pool.query("SELECT 1").rowCount();
+  const second = pool.query("SELECT 2").rowCount();
   const borrowing = pool.borrow();
   expect(pool.queueLength).toBe(1);
 
@@ -31,7 +31,7 @@ test("pipeline 查询仅在 idle 后进入 free，借用连接不与其共享", 
   expect(pool.idleCount).toBe(0);
   await expectPending(borrowing);
   finishQuery();
-  await expect(second).resolves.toEqual([]);
+  await expect(second).resolves.toBe(0);
   expect(pool.queueLength).toBe(0);
   const connection = await borrowing;
   connection.release();
@@ -41,7 +41,7 @@ test("pipeline 查询仅在 idle 后进入 free，借用连接不与其共享", 
 
 test.each([2, Infinity])("冷启动排队的 pipeline 查询遵守上限 %s", async (maxPipeline) => {
   const { pool, connections } = createHarness({ maxCount: 1, maxPipeline });
-  const queries = Array.from({ length: 5 }, () => pool.query("SELECT 1").rows());
+  const queries = Array.from({ length: 5 }, () => pool.query("SELECT 1").rowCount());
   await vi.waitFor(() => expect(connections).toHaveLength(1));
   const { session, finishQuery } = connections[0];
   const limit = Math.min(maxPipeline, queries.length);

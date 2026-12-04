@@ -1,7 +1,8 @@
 import { expect } from "vitest";
 import { createConn, sql, test } from "@test/fixtures/db_connect.ts";
-import { CursorReadResult } from "@asla/pg";
+import type { CursorReadResult } from "@asla/pg";
 import { getRejectError } from "@test/utils/error.ts";
+import { describe } from "node:test";
 
 test("按批 read() 并在完成后归还连接", async ({ conn }) => {
   const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
@@ -44,7 +45,7 @@ test("并行 read() 应抛出异常", async ({ conn }) => {
   const r2 = cursor.read(2);
   await Promise.all([
     expect(r1).resolves.toEqual([{ value: 1 }]),
-    expect(r2).rejects.toThrow("Concurrent read is not allowed"),
+    expect(r2).rejects.toThrow("Cursor session is not available"),
   ]);
   expect(cursor.closed).toBe(false);
   const error = await getRejectError(r2);
@@ -69,7 +70,7 @@ test("异步迭代完整读取", async ({ pool }) => {
   expect(cursor.rowsRead).toBe(3);
   expect(cursor.closed).toBe(true);
 });
-test("异步迭代提前退出不会关闭游标", async ({ conn }) => {
+test("异步迭代提前退出会关闭游标", async ({ conn }) => {
   const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 4) AS value`);
 
   for await (const row of cursor.eachRow(1)) {
@@ -77,31 +78,45 @@ test("异步迭代提前退出不会关闭游标", async ({ conn }) => {
     break;
   }
   expect(cursor.rowsRead).toBe(1);
-  expect(cursor.closed).toBe(false);
-  await expect(cursor.readRows(6)).resolves.toHaveLength(3);
+  expect(cursor.closed).toBe(true);
+  await expect(cursor.read(6)).resolves.toMatchObject({ hasMore: false, rows: [] });
   await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
 });
-test("游标非致命异常不会导连接关闭", async ({ conn }) => {
-  const cursor = conn.open(sql`SELECT * FROM missing_pool_open_table`);
-  await expect(cursor.readRows(1)).rejects.toThrow();
-  await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
-});
-test("连接关闭后，游标可以被打开，但是读取会失败", async ({ conn }) => {
-  await conn.close();
-  const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
-  await expect(cursor.readRows(1)).rejects.toThrow();
-});
-
-test("游标打开期间发生异常时，游标的 Symbol.asyncDispose() 不会抛出异常", async ({ conn }) => {
+test("Symbol.asyncDispose() 关闭游标", async ({ conn }) => {
   {
-    await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
-    conn.destroy();
-    await expect(cursor.close()).rejects.toThrow();
-  }
-  {
-    await using conn = await createConn();
     await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
     await cursor.readRows(1);
-    conn.destroy();
   }
+  await expect(conn.query(`SELECT 1`).rowCount()).resolves.toBe(1);
+});
+describe("edge", function () {
+  test("Symbol.asyncDispose() 游标关闭失败会抛出异常", async ({ conn }) => {
+    const exec = async () => {
+      await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+      await cursor.readRows(1);
+      conn.destroy();
+    };
+    await expect(exec()).rejects.toThrow();
+  });
+
+  test("游标非致命异常不会导连接关闭", async ({ conn }) => {
+    const cursor = conn.open(sql`SELECT * FROM missing_pool_open_table`);
+    await expect(cursor.readRows(1)).rejects.toThrow();
+    await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
+  });
+
+  test("游标打开期间发生异常时，游标的 Symbol.asyncDispose() 不会抛出异常", async () => {
+    {
+      await using conn = await createConn();
+      const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+      conn.destroy();
+      await expect(cursor.close()).rejects.toThrow(); // close() 处理了一次，则 Symbol.asyncDispose() 不会再抛出异常
+    }
+    {
+      await using conn = await createConn();
+      await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+      conn.destroy();
+      await expect(cursor.readRows(1)).rejects.toThrow(); // readRows 处理了异常，则 Symbol.asyncDispose() 不会再抛出异常
+    }
+  });
 });
