@@ -8,20 +8,6 @@ import { HandleUnavailableError, throwRewrittenError } from "@/internal/error.ts
 
 export type GetPgSession = () => MaybePromise<PgSession>;
 export default class QueryReader<T = unknown> implements IQueryReader<T> {
-  static isolationQuery<T>(
-    getWriter: GetPgSession,
-    queryable: SqlStatement | TypedSqlStatement,
-    options?: QueryOptions,
-  ): IQueryReader<T> {
-    return new QueryReader(getWriter, true, queryable, options);
-  }
-  static relatedQuery<T>(
-    getWriter: GetPgSession,
-    queryable: SqlStatement | TypedSqlStatement,
-    options?: QueryOptions,
-  ): IQueryReader<T> {
-    return new QueryReader(getWriter, false, queryable, options);
-  }
   constructor(
     getSession: GetPgSession,
     sync: boolean,

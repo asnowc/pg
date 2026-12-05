@@ -52,9 +52,14 @@ export class MockDataStream extends WriteBuffer implements DataStream {
   readonly #readBuffer: ReadBuffer;
   #clientOnData?: (buffer: ReadableBuffer) => boolean | undefined | void;
   #clientOnEnd?: () => void;
-  startReadLoop(onData: (buffer: ReadableBuffer) => boolean | undefined | void, onEnd: () => void): void {
+  startReadLoop(
+    onData: (buffer: ReadableBuffer) => boolean | undefined | void,
+    onEnd: () => void,
+    onError: (error: unknown) => void,
+  ): void {
     this.#clientOnData = onData;
     this.#clientOnEnd = onEnd;
+    this.#onError = onError;
     this.#checkClientOnData();
   }
   #checkClientOnData() {
@@ -86,10 +91,6 @@ export class MockDataStream extends WriteBuffer implements DataStream {
     if (this.#serverClosed) {
       this.#clientOnEnd?.();
     }
-  }
-
-  listenOnError(onError: undefined | ((error: Error) => void)): void {
-    this.#onError = onError ?? undefined;
   }
   #clientClosed: boolean = false;
   async closeWrite(): Promise<void> {

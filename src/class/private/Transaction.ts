@@ -12,6 +12,7 @@ import { PgSession } from "@/protocol.ts";
 import Cursor from "./Cursor.ts";
 import { TypedSqlStatement } from "../PreparedStatement.ts";
 import QueryReader from "./QueryReader.ts";
+import { ClosingState } from "@/internal/ResultState.ts";
 
 function checkName(name: string) {
   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {
@@ -25,90 +26,103 @@ export default class Transaction implements ITransaction {
     private readonly onRelease: (writer: PgSession) => void,
     readonly mode: TransactionMode,
   ) {
-    this.#sessionRef = session;
     const prepare = (session: PgSession) => {
-      this.#session = session;
-      this.#sessionRef = session;
+      this.#setState(session);
       session.queryWriter.beginTransaction(this.mode);
-      return session;
     };
     if (session instanceof Promise) {
-      session.then(prepare, () => {});
-      this.#session = session;
+      session.then(prepare, (e) => this.#setState(e instanceof Error ? e : new Error(String(e))));
+      this.#setState(session);
     } else {
       prepare(session);
     }
   }
-  /** 存在表示事务是否仍然持有对会话的引用 */
-  #sessionRef?: MaybePromise<PgSession>;
-  #session?: MaybePromise<PgSession>;
-  #getWriterStrict = () => {
-    if (!this.#session) throw new HandleUnavailableError("Transaction session is not available");
-    return this.#session;
+  /**
+   * Promise: Initializing
+   * PgSession: Available
+   * ClosingState: Closing
+   * undefined: Closed
+   * Error: Errored
+   */
+  #state?: MaybePromise<PgSession> | ClosingState | Error;
+  #locked = false;
+  #setState(session: undefined | MaybePromise<PgSession> | ClosingState | Error) {
+    this.#state = session;
+  }
+
+  #getStateStrict = () => {
+    if (this.#state instanceof PgSession || this.#state instanceof Promise) {
+      if (this.#locked) throw new HandleUnavailableError("Transaction session is not available");
+      return this.#state;
+    }
+    if (this.#state instanceof Error) throw new Error("Transaction is ended", { cause: this.#state });
+    throw new HandleUnavailableError("Transaction is ended");
   };
-  #transferGetWriter = () => {
-    const writer = this.#getWriterStrict();
-    this.#session = undefined;
-    return writer;
-  };
+  #transferState() {
+    const session = this.#getStateStrict();
+    this.#locked = true;
+    return session;
+  }
 
   query<T>(queryable: SqlStatement | TypedSqlStatement, options?: QueryOptions): IQueryReader<T> {
-    return QueryReader.relatedQuery(this.#getWriterStrict, queryable, options);
+    return new QueryReader(this.#getStateStrict, false, queryable, options);
   }
 
   open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
-    return new Cursor<T>(this.#transferGetWriter(), (session) => (this.#session = session), queryable, options);
+    return new Cursor<T>(this.#transferState(), (session) => (this.#locked = false), queryable, options);
   }
 
   async savePoint(name: string): Promise<void> {
     checkName(name);
-    await QueryReader.relatedQuery(this.#getWriterStrict, `SAVEPOINT ${name}`);
+    return new QueryReader(this.#getStateStrict, false, `SAVEPOINT ${name}`).then();
   }
 
   async rollbackTo(name: string): Promise<void> {
     checkName(name);
-    await QueryReader.relatedQuery(this.#getWriterStrict, `ROLLBACK TO SAVEPOINT ${name}`);
+    return new QueryReader(this.#getStateStrict, false, `ROLLBACK TO SAVEPOINT ${name}`).then();
   }
-  #closing?: Promise<void>;
-
-  async #sendEnd(session: PgSession, commit: boolean): Promise<void> {
-    if (this.#closing) throw new Error("Transaction is closing");
-    this.#closing = new Promise<void>((resolve, reject) => {
+  #destroySession(session: PgSession, error: Error) {
+    this.#setState(error);
+    session.destroy(error);
+    this.onRelease(session);
+  }
+  #sendEnd(session: PgSession, commit: boolean): Promise<void> {
+    const promise = new Promise<void>((resolve, reject) => {
       commit
         ? session.queryWriter.commitTransaction(resolve, reject)
         : session.queryWriter.rollbackTransaction(resolve, reject);
-    });
-    try {
-      await this.#closing;
-      this.onRelease(session);
-    } catch (error) {
-      session.destroy(error instanceof Error ? error : new Error(String(error)));
-      throw new Error("Transaction end failed", { cause: error });
-    } finally {
-      this.#sessionRef = undefined;
-      this.#closing = undefined;
-    }
+    }).then(
+      () => {
+        this.onRelease(session);
+        this.#setState(undefined);
+      },
+      (error) => {
+        this.#destroySession(session, error instanceof Error ? error : new Error(String(error)));
+        throw new Error("Transaction end failed", { cause: error });
+      },
+    );
+    this.#setState(new ClosingState(promise));
+    this.#locked = false;
+    return promise;
   }
 
-  async commit(): Promise<void> {
-    await processMaybePromise(this.#transferGetWriter(), (session) => this.#sendEnd(session, true));
+  commit(): Promise<void> {
+    return processMaybePromise(this.#transferState(), (session) => this.#sendEnd(session, true));
   }
 
-  async rollback(): Promise<void> {
-    await processMaybePromise(this.#transferGetWriter(), (session) => this.#sendEnd(session, false));
+  rollback(): Promise<void> {
+    return processMaybePromise(this.#transferState(), (session) => this.#sendEnd(session, false));
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
-    if (!this.#sessionRef) return; // released
-    if (this.#closing) return this.#closing.catch(() => {}); // ending
+    if (!this.#state) return;
+    if (this.#state instanceof Error) throw this.#state;
+    if (this.#state instanceof ClosingState) return this.#state.promise;
 
-    const isLocked = !this.#session;
-    this.#session = undefined;
-    return processMaybePromise(this.#sessionRef, (session) => {
-      if (session.closed) return;
-      if (isLocked) {
+    return processMaybePromise(this.#state, (session) => {
+      if (this.#locked) {
         const error = new HandleUnavailableError("Transaction is locked and cannot be ended");
-        session.destroy(error);
+        this.#destroySession(session, error);
         throw error;
       }
       return this.#sendEnd(session, false);

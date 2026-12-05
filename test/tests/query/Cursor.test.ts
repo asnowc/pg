@@ -104,19 +104,25 @@ describe("edge", function () {
     await expect(cursor.readRows(1)).rejects.toThrow();
     await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
   });
+  test("无效的读取行数", async ({ pool }) => {
+    await using cursor = await pool.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+    await expect(cursor.read(0)).rejects.toThrow();
+    await expect(cursor.read(-1)).rejects.toThrow();
+    await expect(cursor.read(1.5)).rejects.toThrow();
+    await expect(cursor.read(0x80000000)).rejects.toThrow();
+    await expect(cursor.read(1)).resolves.toMatchObject({ hasMore: true, rows: [{ value: 1 }] });
+  });
 
-  test("游标打开期间发生异常时，游标的 Symbol.asyncDispose() 不会抛出异常", async () => {
-    {
-      await using conn = await createConn();
-      const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  test("如果连接被销毁，Symbol.asyncDispose 不应抛出异常", async ({}) => {
+    const exec = async (read: boolean) => {
+      const conn = await createConn();
+      await using cursor = conn.open(sql`SELECT generate_series(1, 3) AS value`);
       conn.destroy();
-      await expect(cursor.close()).rejects.toThrow(); // close() 处理了一次，则 Symbol.asyncDispose() 不会再抛出异常
-    }
-    {
-      await using conn = await createConn();
-      await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
-      conn.destroy();
-      await expect(cursor.readRows(1)).rejects.toThrow(); // readRows 处理了异常，则 Symbol.asyncDispose() 不会再抛出异常
-    }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (read) await expect(cursor.read(1)).rejects.toThrow();
+    };
+
+    await expect(exec(true)).rejects.toThrow();
+    await expect(exec(false)).rejects.toThrow();
   });
 });

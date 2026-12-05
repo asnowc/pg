@@ -1,4 +1,4 @@
-import { createPgPoolConnection, PgPoolConnection } from "./PgConnection.ts";
+import { createPgPoolConnection, PgPoolConnection, transferPgConnection } from "./PgConnection.ts";
 import {
   Cursor as ICursor,
   CursorQueryOperation,
@@ -31,7 +31,6 @@ import {
 import type { CreatePoolOptions } from "./_Pool.ts";
 import { CountLinkList } from "@/internal/LinkList.ts";
 import { poolForTest } from "./PgPoolForTest.ts";
-import { ConnQueryOperation } from "./QueryOperation.ts";
 import Transaction from "./private/Transaction.ts";
 import Cursor from "./private/Cursor.ts";
 import MultipleQueryReader from "./private/MultipleQueryReader.ts";
@@ -107,7 +106,7 @@ export class PgPool
     this.#connecting++;
     try {
       const connection = await this.#createConnection();
-      session = ConnQueryOperation.transferSession(connection);
+      session = transferPgConnection(connection);
       this.#connecting--;
       this.#createRetry = 0;
       if (this.#closed) {
@@ -282,8 +281,9 @@ export class PgPool
   query<T>(queryable: TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
   query<T>(queryable: SqlStatement, options?: PoopQueryOptions): QueryInfoReader;
   query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
-    return QueryReader.isolationQuery(
+    return new QueryReader(
       this.#maxPipeline ? this.#getSessionForPipeline : this.#getSession,
+      true,
       queryable,
       options,
     );

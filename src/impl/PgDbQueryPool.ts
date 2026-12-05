@@ -37,16 +37,8 @@ export class PgDbQueryPool extends DbQueryPool implements AsyncDisposable {
   #createPool() {
     return new ResourcePool<PgConnection>(
       {
-        create: async () => {
-          const pool = this.#pool;
-          const conn = await createPgClient(this.connectOption);
-          conn.finished.finally(() => pool.remove(conn));
-
-          return conn;
-        },
-        dispose: (conn) => {
-          conn.destroy();
-        },
+        create: () => createPgClient(this.connectOption),
+        dispose: (conn) => conn.destroy(),
       },
       { maxCount: 50, idleTimeout: 5000, usageLimit: 9999 },
     );

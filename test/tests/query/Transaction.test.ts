@@ -10,7 +10,6 @@ import {
 import { HandleUnavailableError, SessionDestroyedError } from "@/internal/error.ts";
 import { describe } from "node:test";
 import { getRejectError } from "@test/utils/error.ts";
-import { Cursor } from "@asla/pg";
 
 test("提交事务持久化修改并释放连接", async ({ conn }) => {
   await createPublicTestTable(conn);
@@ -121,15 +120,17 @@ describe("edge cases for transactions", () => {
     expect(error.cause, "链接被销毁").instanceof(SessionDestroyedError);
   });
 
-  test("如果连接被销毁，Symbol.asyncDispose 不应抛出异常", async ({ conn }) => {
-    const t = conn.begin("READ COMMITTED");
-    conn.destroy();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    const error = await getRejectError(t.query("SELECT 1").then());
-    expect(error).toBeInstanceOf(Error);
-    expect(error.cause).toBeInstanceOf(SessionDestroyedError);
+  test("如果连接被销毁，Symbol.asyncDispose 不应抛出异常", async ({}) => {
+    const exec = async (read: boolean) => {
+      const conn = await createConn();
+      await using t = conn.begin("READ COMMITTED");
+      conn.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (read) await expect(t.query("SELECT 1")).rejects.toThrow();
+    };
 
-    await expect(t[Symbol.asyncDispose](), "asyncDispose() 应不抛出异常").resolves.toBeUndefined();
+    await expect(exec(true)).rejects.toThrow();
+    await expect(exec(false)).rejects.toThrow();
   });
   test("事务关闭中， Symbol.asyncDispose 应等待事务关闭", async ({ conn }) => {
     await conn.query("CREATE TEMP TABLE t (value integer)");

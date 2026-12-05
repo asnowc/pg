@@ -16,36 +16,31 @@ import type {
 import { TypedSqlStatement } from "@/class/PreparedStatement.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import Transaction from "./private/Transaction.ts";
-import { HandleUnavailableError } from "@/internal/error.ts";
 import Cursor from "./private/Cursor.ts";
 import MultipleQueryReader from "./private/MultipleQueryReader.ts";
 import QueryReader from "./private/QueryReader.ts";
+import { MaybePromise } from "@/internal/AsyncAble.ts";
 
 export class QueryOperation
   implements MultipleQueryOperation, SingleQueryOperation, CursorQueryOperation, TransactionQueryOperation
 {
-  constructor(getSession: () => PgSession | Promise<PgSession>) {
-    this.#getSessionWriter = () => {
-      if (this.#writeLocked) throw new HandleUnavailableError("Session is locked");
-      return getSession();
-    };
+  constructor(
+    getSession: () => MaybePromise<PgSession>,
+    transferSession: () => MaybePromise<PgSession>,
+    release: (session: PgSession) => void,
+  ) {
+    this.#releaseWriter = release;
+    this.#getSessionWriter = getSession;
+    this.#transferWriter = transferSession;
   }
-
-  #writeLocked = false;
-  #transferWriter = () => {
-    const writer = this.#getSessionWriter();
-    this.#writeLocked = true;
-    return writer;
-  };
-  #getSessionWriter: () => PgSession | Promise<PgSession>;
-  #releaseWriter = () => {
-    this.#writeLocked = false;
-  };
+  #transferWriter: () => MaybePromise<PgSession>;
+  #getSessionWriter: () => MaybePromise<PgSession>;
+  #releaseWriter: (session: PgSession) => void;
 
   query<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T>;
   query(queryable: SqlStatement, options?: QueryOptions): QueryInfoReader;
   query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T> {
-    return QueryReader.isolationQuery(this.#getSessionWriter, queryable, options);
+    return new QueryReader(this.#getSessionWriter, true, queryable, options);
   }
 
   begin(mode: TransactionMode): ITransaction {
@@ -60,42 +55,5 @@ export class QueryOperation
     options?: QueryOptions,
   ): IMultipleQueryReader<T> {
     return new MultipleQueryReader(this.#transferWriter, queryable, options);
-  }
-  static isLocked(operation: QueryOperation): boolean {
-    return operation.#writeLocked;
-  }
-}
-export class ConnQueryOperation extends QueryOperation {
-  constructor(session: PgSession, onFinished?: (error?: Error) => void) {
-    super(() => this.#getSession());
-    this.#session = session;
-    if (onFinished) {
-      session.on("close", onFinished);
-      this.#onFinished = onFinished;
-    }
-  }
-  #onFinished?: () => void;
-  #session?: PgSession;
-
-  #getSession() {
-    if (!this.#session) throw new HandleUnavailableError("Session is not available");
-    return this.#session;
-  }
-  static getSessionSafe(operation: ConnQueryOperation): PgSession | undefined {
-    return operation.#session;
-  }
-  static getSession(operation: ConnQueryOperation): PgSession {
-    return operation.#getSession();
-  }
-  static transferSession(operation: ConnQueryOperation): PgSession {
-    const session = operation.#getSession();
-    if (QueryOperation.isLocked(operation)) throw new HandleUnavailableError("Session is locked");
-    operation.#session = undefined;
-    const onFinished = operation.#onFinished;
-    if (onFinished) {
-      session.off("close", onFinished);
-      onFinished();
-    }
-    return session;
   }
 }

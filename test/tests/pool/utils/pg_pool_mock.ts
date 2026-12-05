@@ -30,8 +30,7 @@ export function createMockConnection(id: number) {
   });
   const conn = createPgConnection(session);
   const sessionFinished = new Promise<void>((resolve, reject) => {
-    session.on("close", resolve);
-    session.on("error", reject);
+    session.on("close", (err) => (err ? reject(err) : resolve()));
   });
   const finished = Promise.allSettled([sessionFinished]).then(([result]) => result);
 

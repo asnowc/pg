@@ -1,11 +1,11 @@
 import { expect } from "vitest";
-import { ConnQueryOperation } from "@/class/QueryOperation.ts";
 import QueryReader from "@/class/private/QueryReader.ts";
 import type { TransactionMode } from "@/interface/Query.ts";
 import { PgTransactionStatus } from "@/protocol/const.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import { createConn } from "@test/fixtures/db_connect.ts";
-import { createSqlBuilder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1 } from "@asla/pg";
+import { createSqlBuilder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1, PgConnection, PgPoolConnection } from "@asla/pg";
+import { getConnectionSession, getPoolConnectionSession } from "@/class/PgConnection.ts";
 
 declare module "vitest" {
   interface Assertion<R extends void | Promise<void> = void, T = unknown> {
@@ -21,13 +21,12 @@ const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
 
 expect.extend({
   async sessionInTransaction(received: unknown, mode?: TransactionMode) {
-    const session =
-      received instanceof PgSession
-        ? received
-        : received instanceof ConnQueryOperation
-          ? ConnQueryOperation.getSession(received)
-          : undefined;
-    if (!session) throw new TypeError("sessionInTransaction expects a PgConnection or PgSession");
+    let session: PgSession;
+    if (received instanceof PgSession) session = received;
+    else if (received instanceof PgConnection) session = getConnectionSession(received);
+    else if (received instanceof PgPoolConnection) session = getPoolConnectionSession(received);
+    else throw new TypeError("sessionInTransaction expects a PgConnection or PgSession");
+
     if (session.ended) throw new Error("Cannot inspect a closed PgSession");
     if (session.processId === null) throw new Error("Cannot inspect a PgSession without a process ID");
     await using observer = await createConn();
@@ -43,8 +42,9 @@ expect.extend({
       if (session.transactionStatus === PgTransactionStatus.Failed) {
         throw new Error("Cannot inspect isolation level while the transaction is aborted");
       }
-      const rows = await QueryReader.relatedQuery<{ level: string }>(
+      const rows = await new QueryReader<{ level: string }>(
         () => session,
+        false,
         sql`SELECT current_setting('transaction_isolation') AS level`,
       ).firstRow();
       if (!rows) throw new Error("Unable to read the transaction isolation level");
@@ -67,11 +67,12 @@ expect.extend({
     if (!(received instanceof Error)) throw new TypeError("stackIncludeFile expects an Error");
     if (!received.stack) throw new Error("Error does not have a stack trace");
     const list = received.stack.split("\n").slice(1);
+    filename = filename.replace(/\\/g, "/");
     const pattern = getStackIncludeRegExp(filename);
     return {
       expected: filename,
       actual: received.stack,
-      pass: list.some((line) => pattern.test(line)),
+      pass: list.some((line) => pattern.test(line.replace(/\\/g, "/"))),
       message: () =>
         `expected error stack ${this.isNot ? "not " : ""}to include file ${this.utils.printExpected(filename)}\nReceived: ${this.utils.printReceived(received.stack)}`,
     };
@@ -79,5 +80,8 @@ expect.extend({
 });
 function getStackIncludeRegExp(fileName: string) {
   const escaped = fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`${fileName.startsWith("/") ? "" : "/"}${escaped}:`);
+  let prefix = "/";
+  if (fileName.startsWith("/")) prefix = "";
+  else if (/^[a-z]:\//i.test(fileName)) prefix = "(?:^|[\\s(/])";
+  return new RegExp(`${prefix}${escaped}:`);
 }
