@@ -35,23 +35,23 @@ export function encodeReadyForQuery(status: PgTransactionStatus = PgTransactionS
   return backendMessage(BackendMessageCode.ReadyForQuery, new Uint8Array([status]));
 }
 
-export class MockDataStream extends WriteBuffer implements DataStream {
-  constructor(options: { onWriteData?: (data: Uint8Array) => number; onServerEnd?: () => void } = {}) {
+class MockDataStream extends WriteBuffer implements DataStream {
+  constructor(options: { onWriteData?: (data: Uint8Array) => number; autoEnd?: boolean } = {}) {
+    const { onWriteData = (data) => data.byteLength, autoEnd = true } = options;
     super(async (data) => {
-      if (this.#clientDestroyed) throw this.#clientDestroyed;
-      if (this.#clientClosed) throw new Error("MockDataStream is closed");
-      return this.onWriteData(data);
+      if (this.#connectErrored) throw this.#connectErrored;
+      if (this.#clientWriteClosed) throw new Error("MockDataStream is closed");
+      return onWriteData(data);
     }, 4 * 1024);
-    this.onWriteData = options.onWriteData ?? ((data) => data.byteLength);
-    this.onServerEnd = options.onServerEnd ?? (() => {});
+    this.#autoEnd = autoEnd;
     this.#readBuffer = new ReadBuffer(new Uint8Array(4 * 1024));
   }
-  private onWriteData: (data: Uint8Array) => number;
-  private onServerEnd: () => void;
-
+  #autoEnd: boolean;
   readonly #readBuffer: ReadBuffer;
   #clientOnData?: (buffer: ReadableBuffer) => boolean | undefined | void;
   #clientOnEnd?: () => void;
+
+  /** @override */
   startReadLoop(
     onData: (buffer: ReadableBuffer) => boolean | undefined | void,
     onEnd: () => void,
@@ -88,35 +88,58 @@ export class MockDataStream extends WriteBuffer implements DataStream {
       onData(reader);
       reader.compact();
     }
-    if (this.#serverClosed) {
+    if (this.#serverWriteClosed) {
       this.#clientOnEnd?.();
     }
   }
-  #clientClosed: boolean = false;
+  #clientWriteClosed: boolean = false;
   async closeWrite(): Promise<void> {
-    this.#clientClosed = true;
-    this.onServerEnd();
+    this.#clientWriteClosed = true;
+    if (this.#autoEnd) this.serverCloseWrite();
   }
 
-  #clientDestroyed?: Error;
+  /** @override */
   destroy(): void {
-    this.#clientDestroyed = new Error("MockDataStream destroyed");
+    this.mockStreamError(new Error("MockDataStream destroyed"));
   }
+  #connectErrored?: Error;
   mockStreamError(error: Error): void {
-    this.#clientDestroyed = error;
+    this.#connectErrored = error;
+    this.#serverWriteClosed = true;
+    this.#clientWriteClosed = true;
     this.#onError?.(error);
   }
 
   #onError?: (error: Error) => void;
 
   #serverData: Uint8Array[] = [];
-  serverPushData(data: Uint8Array) {
-    this.#serverData.push(data);
+  serverPushData(...data: Uint8Array[]) {
+    if (this.#serverWriteClosed) return;
+    this.#serverData.push(...data);
     this.#checkClientOnData();
   }
-  #serverClosed: boolean = false;
+  #serverWriteClosed: boolean = false;
   serverCloseWrite() {
-    this.#serverClosed = true;
+    this.#serverWriteClosed = true;
     this.#checkClientOnData();
+  }
+}
+
+export class MockPgMessageDataStream extends MockDataStream {
+  constructor() {
+    super();
+  }
+  mockCompletedQuery(ready?: boolean) {
+    const data = [
+      encodeParseComplete(),
+      encodeBindComplete(),
+      encodeRowDescription(),
+      encodeCommandComplete("SELECT 0"),
+    ];
+    if (ready) data.push(encodeReadyForQuery());
+    this.serverPushData(...data);
+  }
+  mockReadyForQuery() {
+    this.serverPushData(encodeReadyForQuery());
   }
 }

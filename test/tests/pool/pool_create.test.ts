@@ -33,7 +33,7 @@ test("连接池数量到上限后排队", async () => {
 test("借用连接在非空闲状态归还时，会进入 pipeline 池", async () => {
   const { pool, connections } = createHarness({ maxCount: 1, maxPipeline: 10 });
   const connection = await pool.borrow();
-  const { session, completeQuery, readyQuery } = connections[0];
+  const { stream, session } = connections[0];
   const running = connection.query("SELECT 1").then();
   connection.release();
 
@@ -44,12 +44,12 @@ test("借用连接在非空闲状态归还时，会进入 pipeline 池", async (
   expect(pool.queueLength).toBe(1);
 
   await expectPending(waiting);
-  completeQuery();
+  stream.mockCompletedQuery();
   await running;
   expect(session.pendingQueyNumber).toBe(1);
   expect(getPoolInternals(pool).inPipeline).toContain(session);
   await expectPending(waiting);
-  readyQuery();
+  stream.mockReadyForQuery();
 
   expect(pool.queueLength).toBe(0);
   expect(getPoolInternals(pool).inPipeline).not.toContain(session);
@@ -94,7 +94,7 @@ test("连接工厂失败后计数归零，新请求仍可重新建连", async ()
   create.mockRejectedValueOnce(new Error("Connection failed"));
   await expect(pool.borrow()).rejects.toThrow("Connection failed");
   expect(pool.totalCount).toBe(0);
-  expect(pool.closed).toBe(false);
+  expect(pool.ended).toBe(false);
 
   const connection = await pool.borrow();
   expect(create).toHaveBeenCalledTimes(2);

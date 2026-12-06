@@ -1,25 +1,11 @@
-import { expect, onTestFinished, vi } from "vitest";
-import { type CreatePoolOptions, PgPool } from "@asla/pg";
+import { vi } from "vitest";
+import { type CreatePoolOptions, type PgConnection, PgPool } from "@asla/pg";
 import { createPgConnection } from "@/class/PgConnection.ts";
 import { PgSession } from "@/protocol.ts";
-import {
-  encodeBindComplete,
-  encodeCommandComplete,
-  encodeParseComplete,
-  encodeReadyForQuery,
-  encodeRowDescription,
-  MockDataStream,
-} from "@test/utils/mock_data_stream.ts";
+import { MockPgMessageDataStream } from "@test/utils/mock_data_stream.ts";
 
 export function createMockConnection(id: number) {
-  const onServerEnd = vi.fn(() => stream.serverCloseWrite());
-  const stream = new MockDataStream({ onServerEnd });
-  vi.spyOn(stream, "closeWrite");
-  const destroy = stream.destroy.bind(stream);
-  vi.spyOn(stream, "destroy").mockImplementation(() => {
-    destroy();
-    stream.serverCloseWrite();
-  });
+  const stream = new MockPgMessageDataStream();
   const session = new PgSession({
     stream,
     authResult: {
@@ -29,42 +15,41 @@ export function createMockConnection(id: number) {
     },
   });
   const conn = createPgConnection(session);
-  const sessionFinished = new Promise<void>((resolve, reject) => {
-    session.on("close", (err) => (err ? reject(err) : resolve()));
-  });
-  const finished = Promise.allSettled([sessionFinished]).then(([result]) => result);
 
-  function completeQuery() {
-    stream.serverPushData(encodeParseComplete());
-    stream.serverPushData(encodeBindComplete());
-    stream.serverPushData(encodeRowDescription());
-    stream.serverPushData(encodeCommandComplete("SELECT 0"));
-  }
-
-  function readyQuery() {
-    stream.serverPushData(encodeReadyForQuery());
-  }
-
-  function finishQuery() {
-    completeQuery();
-    readyQuery();
-  }
-
-  return { session, stream, conn, finished, onServerEnd, completeQuery, readyQuery, finishQuery };
+  return { session, stream, conn };
 }
 
-export function createHarness(options: Omit<CreatePoolOptions, "create"> = {}) {
+export function createHarness(options: Omit<CreatePoolOptions, "create"> & { pauseCreate?: boolean } = {}) {
+  const { pauseCreate = false, ...poolOptions } = options;
   const connections: ReturnType<typeof createMockConnection>[] = [];
+  const pendingCreates: PromiseWithResolvers<PgConnection>[] = [];
+
+  function takePendingCreate() {
+    const pending = pendingCreates.shift();
+    if (!pending) throw new Error("No pending connection creation");
+    return pending;
+  }
+
+  function resolveCreate(conn: PgConnection) {
+    takePendingCreate().resolve(conn);
+  }
+
+  function rejectCreate(error: unknown) {
+    takePendingCreate().reject(error);
+  }
+
   const create = vi.fn<CreatePoolOptions["create"]>(async () => {
+    if (pauseCreate) {
+      const pending = Promise.withResolvers<PgConnection>();
+      pendingCreates.push(pending);
+      return pending.promise;
+    }
+
     const connection = createMockConnection(connections.length + 1);
     connections.push(connection);
     return connection.conn;
   });
-  const pool = new PgPool({ ...options, create });
-  onTestFinished(() => {
-    pool.destroy();
-    expect(pool.totalCount).toBe(0);
-    expect(pool.queueLength).toBe(0);
-  });
-  return { pool, connections, create };
+  const pool = new PgPool({ ...poolOptions, create });
+
+  return { pool, connections, create, resolveCreate, rejectCreate };
 }

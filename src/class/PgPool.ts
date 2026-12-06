@@ -61,7 +61,7 @@ export class PgPool
     this.#createConnection = options.create;
     this.#timeoutChecker = new TimeoutChecker((time) => {
       checkTimeout(this.#pool, this.#idle, time);
-      return this.#idle.size > 0 && !this.closed;
+      return this.#idle.size > 0 && !this.ended;
     }, options.idleTimeout ?? 0);
   }
   #pool = new Set<PgSession>();
@@ -109,41 +109,28 @@ export class PgPool
       session = transferPgConnection(connection);
       this.#connecting--;
       this.#createRetry = 0;
-      if (this.#closed) {
-        // destroyed
-        session.destroy();
-        return;
-      }
+      if (this.#closed === true) return void session.destroy(); // destroyed
     } catch (e) {
       this.#connecting--;
       if (this.#closed) {
-        // destroyed
         this.#createRetry = 0;
-        return;
-      }
-      if (this.#closedWaitingQueueClear) {
-        this.#createRetry = 0;
+        if (this.#closed === true) return; // destroyed
+
         if (this.#pool.size === 0 && this.#connecting === 0) {
           clearWaitQueue(this.#waitQueue, e instanceof Error ? e : new Error(String(e)));
         }
-        if (this.#closedWaitingQueueClear && this.totalCount === 0) {
-          this.#closedWaitingQueueClear.resolve();
-        }
+        if (this.totalCount === 0) this.#closed.resolve();
         return;
       }
-      this.#createRetry++;
-      if (this.#createRetry < this.#createRetry) this.#create(); // 重试
-      else {
-        this.#createRetry = 0;
-        clearWaitQueue(this.#waitQueue, e instanceof Error ? e : new Error(String(e)));
-      }
+      if (++this.#createRetry < this.#createRetry) return void this.#create();
+
+      this.#createRetry = 0;
+      clearWaitQueue(this.#waitQueue, e instanceof Error ? e : new Error(String(e)));
       return;
     }
 
     const onIdle = () => {
-      if (this.#pipeline.delete(session)) {
-        this.#onSessionIdle(session);
-      }
+      if (this.#pipeline.delete(session)) this.#onSessionIdle(session);
     };
     const onClose = () => {
       session.off("idle", onIdle);
@@ -152,9 +139,7 @@ export class PgPool
         this.#idle.delete(session);
         this.#pipeline.delete(session);
       }
-      if (this.#closedWaitingQueueClear && this.totalCount === 0) {
-        this.#closedWaitingQueueClear.resolve();
-      }
+      if (typeof this.#closed === "object" && this.totalCount === 0) this.#setClosed(this.#closed);
     };
     session.on("close", onClose);
     session.on("idle", onIdle);
@@ -162,7 +147,7 @@ export class PgPool
     this.#onSessionIdle(session);
   }
   #onRelease = (session: PgSession) => {
-    if (session.ended) return;
+    if (session.ended) return; // 创建时，已经订阅连接的生命周期，所以这里可以直接丢弃
     if (session.pendingQueyNumber === 0) this.#onSessionIdle(session);
     else this.#pipeline.add(session);
   };
@@ -189,12 +174,13 @@ export class PgPool
       }
       return;
     }
-    if (this.closed) return void closeByteStream(session);
+
+    if (this.ended) return void closeByteStream(session);
     this.#idle.set(session, Date.now());
     this.#timeoutChecker.setTimeIfNoSet();
   }
   #getIdleSession(): PgSession | undefined {
-    if (this.closed) throw new Error("Pool is closed");
+    if (this.ended) throw new Error("Pool is closed");
     if (this.#idle.size) return shiftSet(this.#idle.keys(), this.#idle);
     return undefined;
   }
@@ -228,37 +214,35 @@ export class PgPool
   /** 等待队列，存放等待获取连接的请求 */
   readonly #waitQueue = new CountLinkList<WaitQueueItem>();
 
-  #closedWaitingQueueClear?: PromiseWithResolvers<void>;
-  #closed?: true | Promise<void>;
+  #closed?: true | PromiseWithResolvers<void>;
+  #setClosed(resolvers: PromiseWithResolvers<void>) {
+    resolvers.resolve();
+    this.#closed = true;
+  }
+  /**  如果连接池已开始关闭或已关闭，返回 true。否则返回 false。  */
+  get ended(): boolean {
+    return !!this.#closed;
+  }
+  /**  如果连接池是否已完全关闭。  */
   get closed(): boolean {
-    return !!(this.#closedWaitingQueueClear || this.#closed);
+    return this.#closed === true;
   }
   /** 关闭连接池。关闭后不再接受新的连接请求。Promise 在所有连接关闭后完成。 */
   async close(): Promise<void> {
-    if (this.#closedWaitingQueueClear) return this.#closedWaitingQueueClear.promise;
-    if (this.#closed) {
-      if (this.#closed === true) return;
-      return this.#closed;
-    }
-    this.#closedWaitingQueueClear = Promise.withResolvers();
+    if (this.#closed === true) return;
+    if (this.#closed) return this.#closed.promise;
+    const resolvers = Promise.withResolvers<void>();
+    this.#closed = resolvers;
     this.clearTimer();
+
     if (!this.#waitQueue.head) await closeIdleAndPipeline(this.#idle.keys(), this.#pipeline);
-    if (this.totalCount === 0) {
-      this.#closedWaitingQueueClear.resolve();
-      this.#closed = true;
-      this.#closedWaitingQueueClear = undefined;
-    } else {
-      await this.#closedWaitingQueueClear.promise;
-      this.#closed = true;
-      this.#closedWaitingQueueClear = undefined;
-    }
+    if (this.totalCount === 0) this.#setClosed(resolvers);
+    else return this.#closed.promise;
   }
   /** 销毁连接池，立即关闭所有连接并释放资源。 */
   destroy(): void {
-    if (this.#closed) return;
-    this.#closedWaitingQueueClear?.resolve();
-    this.#closedWaitingQueueClear = undefined;
-    this.#closed = true;
+    if (this.#closed === true) return;
+    else if (this.#closed) this.#setClosed(this.#closed);
     this.clearTimer();
     const error = new Error("Pool is destroyed");
     clearWaitQueue(this.#waitQueue, error);
@@ -281,12 +265,8 @@ export class PgPool
   query<T>(queryable: TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
   query<T>(queryable: SqlStatement, options?: PoopQueryOptions): QueryInfoReader;
   query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
-    return new QueryReader(
-      this.#maxPipeline ? this.#getSessionForPipeline : this.#getSession,
-      true,
-      queryable,
-      options,
-    );
+    const getSession = this.#maxPipeline ? this.#getSessionForPipeline : this.#getSession;
+    return new QueryReader(getSession, true, queryable, options);
   }
 
   begin(mode: TransactionMode): ITransaction {
