@@ -40,13 +40,15 @@ export class PgSession extends EventEmitter {
             new UnexpectedEOFError("The EOF has been reached but the read queue has not been fully processed"),
           );
         }
-        if (!this.#closedInfo) {
+        if (this.#closedInfo === undefined) {
           this.destroy(new UnexpectedEOFError("The EOF has been reached but the client has not called close"));
           return;
-        } else if (this.#closedInfo instanceof Promise) {
-          this.#closedInfo = new Error("The session has been closed");
+        } else if (this.#closedInfo instanceof Error) return;
+        else {
+          const error = new Error("Session closed");
+          this.#closedInfo.resolve();
+          this.#closedInfo = error;
           this.emit("close");
-          return;
         }
       },
       (err) => this.destroy(err),
@@ -67,9 +69,11 @@ export class PgSession extends EventEmitter {
   }
 
   readonly queryWriter: QueryWriteQueue;
-  private readonly readQueue = new QueryReadQueue(() => this.emit("idle"));
+  private readonly readQueue = new QueryReadQueue(() => {
+    this.emit("idle");
+  });
 
-  #closedInfo?: Promise<void> | Error;
+  #closedInfo?: PromiseWithResolvers<void> | Error;
   get ended(): boolean {
     return !!this.#closedInfo;
   }
@@ -78,16 +82,19 @@ export class PgSession extends EventEmitter {
   }
 
   async close(): Promise<void> {
-    if (!this.#closedInfo) {
-      this.#closedInfo = this.queryWriter.terminate();
+    if (this.#closedInfo instanceof Error) return;
+    else if (!this.#closedInfo) {
+      const resolvers = Promise.withResolvers<void>();
+      this.#closedInfo = resolvers;
+      this.queryWriter.terminate().catch((e) => this.destroy(e));
     }
-    await this.#closedInfo;
+    return this.#closedInfo.promise;
   }
 
   destroy(error?: unknown): void {
-    if (this.#closedInfo instanceof Error) {
-      return;
-    }
+    const closedInfo = this.#closedInfo;
+    if (closedInfo instanceof Error) return;
+    if (closedInfo) closedInfo.reject(error);
     this.#closedInfo = new SessionDestroyedError(error);
     this.stream.destroy();
     this.readQueue.fail(error instanceof Error ? error : this.#closedInfo);

@@ -30,12 +30,11 @@ export class QueryWriteQueue {
   private bind(statement: PreparedStatement, portalName?: string) {
     this.writer.pushEncoder(new BindMessageEncoder(statement, portalName));
   }
-  private describePortal(portal: StatementPortal) {
+  describePortal(portal: StatementPortal) {
     if (portal.portalName) this.writer.pushEncoder(getDescribeMessageEncoder(DescribeTarget.Portal, portal.portalName));
     else this.writer.pushData(FRAME.DESCRIBE_PORTAL_ANONYMOUS);
   }
   execute(portal: StatementPortal, maxRows: number = 0) {
-    this.readQueue.push(portal);
     this.writer.pushEncoder(new ExecuteMessageEncoder(maxRows, portal.portalName));
   }
   flush() {
@@ -81,10 +80,20 @@ export class QueryWriteQueue {
     return this.writer.pushClose();
   }
 
-  prepare(portal: StatementPortal) {
+  pushPortalIntoReadQueue(portal: StatementPortal) {
+    this.readQueue.push(portal);
+  }
+  parseBindExecute(portal: StatementPortal, maxRows: number = 0) {
     this.parse(portal.statement);
     this.bind(portal.statement, portal.portalName);
     if (!portal.hasRowDescription) this.describePortal(portal);
+    this.execute(portal, maxRows);
+    this.readQueue.push(portal);
+    this.flush();
+  }
+  prepare(portal: StatementPortal) {
+    this.parse(portal.statement);
+    this.bind(portal.statement, portal.portalName);
   }
 }
 function writeExtended(writer: BufferWriterQueue, statement: PreparedStatement) {

@@ -4,7 +4,8 @@ import { PgSession } from "@/protocol.ts";
 import { QueryParserResult, StatementPortal, isTypedSqlStatement } from "@/protocol/QueryPortal.ts";
 import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "../PreparedStatement.ts";
-import { HandleUnavailableError, throwRewrittenError } from "@/internal/error.ts";
+import { HandleUnavailableError } from "@/internal/error.ts";
+import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
 
 export type GetPgSession = () => MaybePromise<PgSession>;
 export default class QueryReader<T = unknown> implements IQueryReader<T> {
@@ -42,9 +43,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     const { fields, notices, rowCount } = await this.#send(({ queryWriter }) => {
       return new Promise<QueryParserResult<any>>((resolve, reject) => {
         this.#portal.skipDecodeRow();
-        queryWriter.prepare(this.#portal);
-        queryWriter.execute(this.#portal);
-        queryWriter.flush();
+        queryWriter.parseBindExecute(this.#portal);
         if (this.#sync) queryWriter.sync();
         this.#portal.resolve = resolve;
         this.#portal.reject = reject;
@@ -56,9 +55,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
   async results(): Promise<QueryResult<T>> {
     return this.#send(({ queryWriter }) => {
       return new Promise<QueryParserResult<any>>((resolve, reject) => {
-        queryWriter.prepare(this.#portal);
-        queryWriter.execute(this.#portal);
-        queryWriter.flush();
+        queryWriter.parseBindExecute(this.#portal);
         if (this.#sync) queryWriter.sync();
         this.#portal.resolve = resolve;
         this.#portal.reject = reject;
@@ -71,9 +68,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
   }
   async firstRow(): Promise<T | null> {
     const { rows } = await this.#send(({ queryWriter }) => {
-      queryWriter.prepare(this.#portal);
-      queryWriter.execute(this.#portal, 1);
-      queryWriter.flush();
+      queryWriter.parseBindExecute(this.#portal, 1);
       queryWriter.closePortal(this.#portal);
       if (this.#sync) queryWriter.sync();
       return new Promise<QueryParserResult<any>>((resolve, reject) => {
@@ -92,7 +87,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     return map;
   }
   then(onfulfilled?: () => void, onrejected?: (reason: unknown) => void): Promise<void> {
-    return this.info().then(() => onfulfilled?.(), onrejected);
+    return this.info().then(onfulfilled ? () => onfulfilled() : undefined, onrejected);
   }
 
   async *[Symbol.asyncIterator](): AsyncGenerator<T, QueryResultInfo, void> {
@@ -100,4 +95,14 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     yield* rows;
     return { rowCount, notices, fields };
   }
+}
+function throwRewrittenError(e: unknown): never {
+  if (e instanceof Error) {
+    if (e instanceof PgDatabaseError || e instanceof PreviousQueryError) {
+      Error.captureStackTrace(e);
+    } else e = new Error("Query failed", { cause: e });
+  } else {
+    e = new Error(String(e));
+  }
+  throw e;
 }

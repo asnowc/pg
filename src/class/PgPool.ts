@@ -19,23 +19,20 @@ import { TypedSqlStatement } from "./PreparedStatement.ts";
 import {
   checkOptions,
   checkTimeout,
-  clearWaitQueue,
   closeByteStream,
-  closeIdleAndPipeline,
   getMinQueryNumberSession,
   prepareConnection,
   shiftSet,
   TimeoutChecker,
-  WaitQueueItem,
 } from "./_Pool.ts";
 import type { CreatePoolOptions } from "./_Pool.ts";
-import { CountLinkList } from "@/internal/LinkList.ts";
 import { poolForTest } from "./PgPoolForTest.ts";
 import Transaction from "./private/Transaction.ts";
 import Cursor from "./private/Cursor.ts";
 import MultipleQueryReader from "./private/MultipleQueryReader.ts";
 import { PgSession } from "@/protocol.ts";
 import QueryReader from "./private/QueryReader.ts";
+import { PoolCore } from "./_PoolCore.ts";
 
 export type { CreatePoolOptions } from "./_Pool.ts";
 /** @public */
@@ -47,6 +44,38 @@ export class PgPool
     TransactionQueryOperation,
     AsyncDisposable
 {
+  #core: PoolCore;
+
+  /** 连接中的的连接数量 */
+  get connectingCount() {
+    return this.#core.connectingCount;
+  }
+  /** 已连接的数量，不包含连接中数量。 */
+  get totalCount(): number {
+    return this.#core.pool.size;
+  }
+  /** 空闲连接数 */
+  get idleCount(): number {
+    return this.#core.idle.size;
+  }
+  /** 可用于流水线的空闲连接数 */
+  get pipelineIdleCount(): number {
+    return this.#core.idle.size + this.#core.pipeline.size;
+  }
+
+  get queueLength(): number {
+    return this.#core.queueLength;
+  }
+
+  /**  如果连接池已开始关闭或已关闭，返回 true。否则返回 false。  */
+  get ended(): boolean {
+    return this.#core.ended;
+  }
+  /**  如果连接池是否已完全关闭。  */
+  get closed(): boolean {
+    return this.#core.closed;
+  }
+
   /**
    * 创建惰性建连的原生连接池。池级查询自动归还连接；事务、游标和 COPY 必须结束或取消。
    * QueryReader 的行会先物化，再归还连接，因此延迟消费结果不会读取其他借用者的数据。
@@ -57,118 +86,65 @@ export class PgPool
 
     this.#maxConnection = options.maxCount ?? 3;
     this.#maxPipeline = options.maxPipeline ?? 1;
-    this.#createRetry = options.createRetry ?? 0;
-    this.#createConnection = options.create;
+    const createConn = options.create;
     this.#timeoutChecker = new TimeoutChecker((time) => {
-      checkTimeout(this.#pool, this.#idle, time);
-      return this.#idle.size > 0 && !this.ended;
+      checkTimeout(this.#core.pool, this.#core.idle, time);
+      return this.#core.idle.size > 0 && !this.ended;
     }, options.idleTimeout ?? 0);
+    this.#core = new PoolCore(
+      () => createConn().then(transferPgConnection),
+      options.createRetry ?? 0,
+      (session) => this.#onSessionIdle(session),
+      () => this.clearTimer(),
+    );
   }
-  #pool = new Set<PgSession>();
-  /**
-   * 空闲的连接，未被借用
-   */
-  #idle = new Map<PgSession, number>(); // 空闲的连接
-  /**
-   * 正在执行池级 pipeline 查询的连接
-   */
-  #pipeline = new Set<PgSession>();
-  get connectedCount(): number {
-    return this.#pool.size;
+
+  /** 关闭连接池。关闭后不再接受新的连接请求。Promise 在所有连接关闭后完成。 */
+  close(): Promise<void> {
+    return this.#core.close();
   }
-  #connecting = 0;
+  /** 销毁连接池，立即关闭所有连接并释放资源。 */
+  destroy(): void {
+    return this.#core.destroy();
+  }
+  [Symbol.asyncDispose](): Promise<void> {
+    return this.close();
+  }
+
   /** 最大连接数 */
   #maxConnection: number;
   #maxPipeline: number;
-  /** 创建连接失败时的重试次数 */
-  #createRetry: number;
-  /** 空闲连接数 */
-  get idleCount(): number {
-    return this.#idle.size;
-  }
-  /** 总连接数 */
-  get totalCount(): number {
-    return this.#pool.size + this.#connecting;
-  }
-  get queueLength(): number {
-    return this.#waitQueue.length;
-  }
   #timeoutChecker: TimeoutChecker;
   private clearTimer() {
     this.#timeoutChecker.clearTimer();
   }
-  #createConnection: CreatePoolOptions["create"];
   #checkCreate() {
-    if (this.totalCount < this.#maxConnection) this.#create();
+    if (this.connectingCount + this.totalCount < this.#maxConnection) this.#core.create();
   }
-  async #create() {
-    let session: PgSession;
-    this.#connecting++;
-    try {
-      const connection = await this.#createConnection();
-      session = transferPgConnection(connection);
-      this.#connecting--;
-      this.#createRetry = 0;
-      if (this.#closed === true) return void session.destroy(); // destroyed
-    } catch (e) {
-      this.#connecting--;
-      if (this.#closed) {
-        this.#createRetry = 0;
-        if (this.#closed === true) return; // destroyed
 
-        if (this.#pool.size === 0 && this.#connecting === 0) {
-          clearWaitQueue(this.#waitQueue, e instanceof Error ? e : new Error(String(e)));
-        }
-        if (this.totalCount === 0) this.#closed.resolve();
-        return;
-      }
-      if (++this.#createRetry < this.#createRetry) return void this.#create();
-
-      this.#createRetry = 0;
-      clearWaitQueue(this.#waitQueue, e instanceof Error ? e : new Error(String(e)));
-      return;
-    }
-
-    const onIdle = () => {
-      if (this.#pipeline.delete(session)) this.#onSessionIdle(session);
-    };
-    const onClose = () => {
-      session.off("idle", onIdle);
-      session.off("close", onClose);
-      if (this.#pool.delete(session)) {
-        this.#idle.delete(session);
-        this.#pipeline.delete(session);
-      }
-      if (typeof this.#closed === "object" && this.totalCount === 0) this.#setClosed(this.#closed);
-    };
-    session.on("close", onClose);
-    session.on("idle", onIdle);
-    this.#pool.add(session);
-    this.#onSessionIdle(session);
-  }
   #onRelease = (session: PgSession) => {
     if (session.ended) return; // 创建时，已经订阅连接的生命周期，所以这里可以直接丢弃
     if (session.pendingQueyNumber === 0) this.#onSessionIdle(session);
-    else this.#pipeline.add(session);
+    else this.#core.pipeline.add(session);
   };
   async prepareConnection(number: number) {
-    const size = Math.min(number, this.#maxConnection - this.totalCount);
+    const size = Math.min(number, this.#maxConnection - (this.connectingCount + this.totalCount));
     if (size <= 0) return;
-    await prepareConnection(size, () => this.#create());
+    await prepareConnection(size, () => this.#core.create());
   }
 
   #onSessionIdle(session: PgSession) {
-    let next = this.#waitQueue.head;
+    let next = this.#core.waitQueueHead;
     if (next) {
       if (next.pipeline) {
-        this.#pipeline.add(session);
+        this.#core.pipeline.add(session);
         do {
-          this.#waitQueue.shift();
+          this.#core.shiftWaitQueue();
           next.resolve(session);
-          next = this.#waitQueue.head;
+          next = this.#core.waitQueueHead;
         } while (next && next.pipeline && session.pendingQueyNumber < next.pipeline);
       } else {
-        this.#waitQueue.shift();
+        this.#core.shiftWaitQueue();
         next.resolve(session);
         return;
       }
@@ -176,12 +152,12 @@ export class PgPool
     }
 
     if (this.ended) return void closeByteStream(session);
-    this.#idle.set(session, Date.now());
+    this.#core.idle.set(session, Date.now());
     this.#timeoutChecker.setTimeIfNoSet();
   }
   #getIdleSession(): PgSession | undefined {
     if (this.ended) throw new Error("Pool is closed");
-    if (this.#idle.size) return shiftSet(this.#idle.keys(), this.#idle);
+    if (this.#core.idle.size) return shiftSet(this.#core.idle.keys(), this.#core.idle);
     return undefined;
   }
 
@@ -189,73 +165,27 @@ export class PgPool
     const session = this.#getIdleSession();
     if (session) return session;
     return new Promise((resolve, reject) => {
-      this.#waitQueue.push({ resolve, reject });
+      this.#core.pushWaitQueue({ resolve, reject });
       this.#checkCreate();
     });
   };
   #getSessionForPipeline = (maxPipeline: number = this.#maxPipeline): PgSession | Promise<PgSession> => {
     const session = this.#getIdleSession();
     if (session) {
-      this.#pipeline.add(session);
+      this.#core.pipeline.add(session);
       return session;
     }
     // 对于接受 pipeline 的请求，尝试从 pipeline 中获取最小查询数的 session
-    const minSession = getMinQueryNumberSession(this.#pipeline, maxPipeline);
+    const minSession = getMinQueryNumberSession(this.#core.pipeline, maxPipeline);
     if (minSession) {
       this.#checkCreate();
       return minSession;
     }
     return new Promise((resolve, reject) => {
-      this.#waitQueue.push({ pipeline: maxPipeline, resolve, reject });
+      this.#core.pushWaitQueue({ pipeline: maxPipeline, resolve, reject });
       this.#checkCreate();
     });
   };
-
-  /** 等待队列，存放等待获取连接的请求 */
-  readonly #waitQueue = new CountLinkList<WaitQueueItem>();
-
-  #closed?: true | PromiseWithResolvers<void>;
-  #setClosed(resolvers: PromiseWithResolvers<void>) {
-    resolvers.resolve();
-    this.#closed = true;
-  }
-  /**  如果连接池已开始关闭或已关闭，返回 true。否则返回 false。  */
-  get ended(): boolean {
-    return !!this.#closed;
-  }
-  /**  如果连接池是否已完全关闭。  */
-  get closed(): boolean {
-    return this.#closed === true;
-  }
-  /** 关闭连接池。关闭后不再接受新的连接请求。Promise 在所有连接关闭后完成。 */
-  async close(): Promise<void> {
-    if (this.#closed === true) return;
-    if (this.#closed) return this.#closed.promise;
-    const resolvers = Promise.withResolvers<void>();
-    this.#closed = resolvers;
-    this.clearTimer();
-
-    if (!this.#waitQueue.head) await closeIdleAndPipeline(this.#idle.keys(), this.#pipeline);
-    if (this.totalCount === 0) this.#setClosed(resolvers);
-    else return this.#closed.promise;
-  }
-  /** 销毁连接池，立即关闭所有连接并释放资源。 */
-  destroy(): void {
-    if (this.#closed === true) return;
-    else if (this.#closed) this.#setClosed(this.#closed);
-    this.clearTimer();
-    const error = new Error("Pool is destroyed");
-    clearWaitQueue(this.#waitQueue, error);
-    for (const session of this.#pool) {
-      session.destroy(error);
-    }
-    this.#pipeline.clear();
-    this.#idle.clear();
-    this.#pool.clear();
-  }
-  [Symbol.asyncDispose](): Promise<void> {
-    return this.close();
-  }
 
   /** 借用连接；必须 release() 或使用 using / await using 释放。 */
   async borrow(): Promise<PgPoolConnection> {
@@ -284,9 +214,9 @@ export class PgPool
 
   static {
     poolForTest.getPooInternalPool = (pool: PgPool) => ({
-      pool: pool.#pool,
-      idle: pool.#idle,
-      inPipeline: pool.#pipeline,
+      pool: pool.#core.pool,
+      idle: pool.#core.idle,
+      inPipeline: pool.#core.pipeline,
     });
   }
 }

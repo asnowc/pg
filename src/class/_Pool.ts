@@ -1,5 +1,4 @@
 import { PgSession } from "@/protocol.ts";
-import { eachLink, LinkList } from "@/internal/LinkList.ts";
 import { PgConnection } from "@/class/PgConnection.ts";
 
 /**
@@ -94,18 +93,7 @@ export function checkTimeout(map: Set<PgSession>, idle: Map<PgSession, number>, 
 export function closeByteStream(session: PgSession) {
   session.close().catch(() => {});
 }
-export function clearWaitQueue(queue: LinkList<WaitQueueItem>, error: Error) {
-  for (const item of eachLink(queue.head)) {
-    item.reject(error);
-  }
-  queue.clear();
-}
 
-export type WaitQueueItem = {
-  pipeline?: number;
-  resolve(session: PgSession): void;
-  reject(reason: unknown): void;
-};
 export function shiftSet<T>(set: Iterable<T>, target: { delete(value: T): boolean }): T {
   for (const element of set) {
     target.delete(element);
@@ -125,12 +113,6 @@ export function getMinQueryNumberSession(pool: Set<PgSession>, maxPipeline: numb
   return minSession;
 }
 
-export function closeIdleAndPipeline(idle: Iterable<PgSession>, pipeline: Iterable<PgSession>) {
-  const promises: Promise<void>[] = [];
-  for (const item of idle) promises.push(item.close().catch(() => item.destroy()));
-  for (const item of pipeline) promises.push(item.close().catch(() => item.destroy()));
-  return Promise.all(promises);
-}
 export function prepareConnection(size: number, create: () => Promise<void>) {
   const promises: Promise<void>[] = new Array(size);
   for (let i = 0; i < size; i++) {

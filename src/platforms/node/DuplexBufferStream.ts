@@ -60,13 +60,7 @@ export class DuplexBufferStream extends WriteBuffer implements DataStream {
     const rest = this.rest;
     if (rest) {
       this.rest = undefined;
-
-      try {
-        if (this.onData(rest)) return;
-      } catch (error) {
-        onError(error);
-        return;
-      }
+      if (this.onData(rest)) return;
     }
     this.duplex.on("data", this.onData);
   }
@@ -75,6 +69,15 @@ export class DuplexBufferStream extends WriteBuffer implements DataStream {
    * 如果返回 true ，表示暂停处理数据；如果返回 false ，表示继续处理数据。
    */
   private onData = (chunk: Uint8Array): boolean => {
+    try {
+      return this.handleDecodeData(chunk);
+    } catch (error) {
+      this.onError?.(error);
+      this.clearListeners();
+      return true;
+    }
+  };
+  private handleDecodeData(chunk: Uint8Array): boolean {
     const reader = this.reader;
     while (chunk.byteLength) {
       reader.compact();
@@ -99,7 +102,7 @@ export class DuplexBufferStream extends WriteBuffer implements DataStream {
       }
     }
     return false;
-  };
+  }
   private clearListeners(): void {
     this.onEnd = undefined;
     this.onError = undefined;

@@ -46,15 +46,3 @@ export class NullByteError extends Error {
     super("PostgreSQL SQL statements cannot contain null bytes");
   }
 }
-
-//TODO: 给 Error 分类
-export function throwRewrittenError(e: unknown): never {
-  if (e instanceof Error) {
-    if (e instanceof PgDatabaseError || e instanceof PreviousQueryError) {
-      Error.captureStackTrace(e);
-    } else e = new Error("Query failed", { cause: e });
-  } else {
-    e = new Error(String(e));
-  }
-  throw e;
-}

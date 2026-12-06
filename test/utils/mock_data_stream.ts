@@ -90,6 +90,7 @@ class MockDataStream extends WriteBuffer implements DataStream {
     }
     if (this.#serverWriteClosed) {
       this.#clientOnEnd?.();
+      this.#clearListeners();
     }
   }
   #clientWriteClosed: boolean = false;
@@ -108,8 +109,13 @@ class MockDataStream extends WriteBuffer implements DataStream {
     this.#serverWriteClosed = true;
     this.#clientWriteClosed = true;
     this.#onError?.(error);
+    this.#clearListeners();
   }
-
+  #clearListeners() {
+    this.#clientOnData = undefined;
+    this.#clientOnEnd = undefined;
+    this.#onError = undefined;
+  }
   #onError?: (error: Error) => void;
 
   #serverData: Uint8Array[] = [];

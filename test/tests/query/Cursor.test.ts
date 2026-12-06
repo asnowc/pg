@@ -82,6 +82,12 @@ test("异步迭代提前退出会关闭游标", async ({ conn }) => {
   await expect(cursor.read(6)).resolves.toMatchObject({ hasMore: false, rows: [] });
   await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
 });
+test("打开后立即关闭", async ({ conn }) => {
+  const cursor = conn.open<{ value: number }>(sql`SELECT 1`);
+  await cursor.close();
+  expect(cursor.closed).toBe(true);
+  await expect(conn.query(`SELECT 1`).rowCount()).resolves.toBe(1);
+});
 test("Symbol.asyncDispose() 关闭游标", async ({ conn }) => {
   {
     await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);

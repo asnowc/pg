@@ -12,6 +12,10 @@
 - 新增正确拼写的 `copyFrom()`。
 - `createDbConnection()` 和 `PgDbQueryPool` 改用内置原生协议实现，并删除 `pg`、`pg-cursor` 及其类型依赖。
 
+### Changed
+
+- `PgPool.totalCount` 现在只统计已建立的连接。若需要原来的合计值，请使用 `pool.totalCount + pool.connectingCount`。
+
 ### Deprecated
 
 - `createDbConnection()`、`PgDbQueryPool`、`DbQuery`、`DbConnection` 和 `DbCursor` 等旧查询 API 已标记为废弃。

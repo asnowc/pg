@@ -1,6 +1,7 @@
 import { test as viTest } from "vitest";
 import {
   connectFromNet,
+  CreatePoolOptions,
   createSqlBuilder,
   DbManage,
   type DbQueryPool,
@@ -74,8 +75,9 @@ async function clearDropDb(dbName: string) {
 function getManage() {
   return DbManage.connect(DB_CONNECT_INFO);
 }
-export function createPool() {
+export function createPool(options?: Omit<CreatePoolOptions, "create">) {
   const dbPool = new PgPool({
+    ...options,
     create: () => connectFromNet(PUBLIC_DB_CONNECT_INFO),
   });
   return dbPool;

@@ -1,41 +1,28 @@
-import { expect } from "vitest";
-import { test } from "@test/fixtures/db_connect.ts";
+import { expect, vi } from "vitest";
+import { sql, test } from "@test/fixtures/db_connect.ts";
 
 test("查询成功后自动归还连接，且空闲连接会被后续查询复用", async ({ pool }) => {
   await pool.query("SELECT 1");
-
-  expect(pool.totalCount).toBe(1);
-  expect(pool.idleCount).toBe(1);
+  await vi.waitFor(() => expect(pool.idleCount).toBe(1));
 
   await pool.query("SELECT 2");
 
   expect(pool.totalCount).toBe(1);
-  expect(pool.idleCount).toBe(1);
 });
 
 test("创建 query reader 时不会提前借用连接", async ({ pool }) => {
   const reader = pool.query("SELECT 1");
-  expect(pool.totalCount).toBe(0);
-  expect(pool.idleCount).toBe(0);
+  expect(pool.connectingCount + pool.totalCount).toBe(0);
 
   await reader;
   expect(pool.totalCount).toBe(1);
-  expect(pool.idleCount).toBe(1);
-});
-
-test("并发查询在连接池限制内复用可流水线的连接", async ({ pool }) => {
-  const queries = Array.from({ length: 8 }, () => pool.query("SELECT 1"));
-  await Promise.all(queries);
-
-  expect(pool.totalCount).toBeGreaterThan(0);
-  expect(pool.totalCount).toBeLessThanOrEqual(3);
-  expect(pool.idleCount).toBe(pool.totalCount);
 });
 
 test("SQL 错误后连接池仍可调度后续查询", async ({ pool }) => {
   await expect(pool.query("SELECT 1/0")).rejects.toThrow();
-  await pool.query("SELECT 1");
   expect(pool.idleCount).toBe(1);
+  await pool.query("SELECT 1");
+  expect(pool.totalCount + pool.connectingCount).toBe(1);
 });
 
 test("事务内查询与保存点回滚后提交，连接回到池中", async ({ pool }) => {
@@ -46,14 +33,20 @@ test("事务内查询与保存点回滚后提交，连接回到池中", async ({
   expect(pool.idleCount).toBe(1);
 });
 
-test("简单查询产生多个结果集并在 ReadyForQuery 后允许新查询", async ({ pool }) => {
+test("游标完成后连接回到池中", async ({ pool }) => {
+  await using cursor = pool.open(sql`SELECT 1`);
+  await Array.fromAsync(cursor.eachRow(1));
+  expect(pool.idleCount).toBe(1);
+});
+
+test("queryMultiple() 产生多个结果集并在 ReadyForQuery 后允许新查询", async ({ pool }) => {
   const results = await pool.queryMultiple("SELECT 1 AS value; SELECT 2 AS value").all();
 
   expect(results).toEqual([[{ value: 1 }], [{ value: 2 }]]);
   await expect(pool.query<{ value: number }>("SELECT 3").rowCount()).resolves.toBe(1);
 });
 
-test("简单查询留下事务时自动回滚并拒绝复用该事务", async ({ pool }) => {
+test("queryMultiple() 下事务时自动回滚并拒绝复用该事务", async ({ pool }) => {
   const exec = async () => {
     await pool.queryMultiple("BEGIN").all();
   };

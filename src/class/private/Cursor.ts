@@ -74,8 +74,11 @@ export default class Cursor<T> implements ICursor<T> {
     let result: QueryParserResult<any>;
     try {
       result = await new Promise<QueryParserResult<any>>((resolve, reject) => {
-        session.queryWriter.execute(this.#portal, maxRows);
-        session.queryWriter.flush();
+        const { queryWriter } = session;
+        queryWriter.pushPortalIntoReadQueue(this.#portal);
+        if (!this.#portal.hasRowDescription) queryWriter.describePortal(this.#portal);
+        queryWriter.execute(this.#portal, maxRows);
+        queryWriter.flush();
         this.#portal.resolve = resolve;
         this.#portal.reject = reject;
       });

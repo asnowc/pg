@@ -18,12 +18,13 @@ export class PgConnection extends QueryOperation implements AsyncDisposable, Sin
       () => this.#getSession(),
       () => {
         const session = this.#getSession();
-        this.#isLocked = false;
+        this.#isLocked = true;
         return session;
       },
       () => void (this.#isLocked = false),
     );
     this.#session = session;
+    this.processId = session.processId;
   }
   #session?: PgSession;
   #isLocked = false;
@@ -32,30 +33,27 @@ export class PgConnection extends QueryOperation implements AsyncDisposable, Sin
     if (this.#isLocked) throw new HandleUnavailableError("Session is locked");
     return this.#session;
   }
-  #getSessionSafe() {
-    if (!this.#session) throw new HandleUnavailableError("Session is not available");
-    return this.#session;
-  }
-  get processId(): number | null {
-    const session = this.#getSessionSafe();
-    if (!session) return null;
-    return session.processId;
+  readonly processId: number | null;
+  get ended(): boolean {
+    if (!this.#session) return true;
+    return this.#session.ended;
   }
   get closed(): boolean {
-    const session = this.#getSessionSafe();
-    if (!session) return true;
-    return session.ended;
+    if (!this.#session) return true;
+    return this.#session.closed;
   }
+  /** 关闭连接。如果存在正则查询的操作，会被中断 */
   close(): Promise<void> {
-    const session = this.#getSessionSafe();
-    if (!session) return Promise.resolve();
-    return session.close();
+    if (!this.#session) return Promise.resolve();
+    return this.#session.close();
   }
   [Symbol.asyncDispose](): Promise<void> {
     return this.close();
   }
   destroy(): void {
-    return this.#getSessionSafe()?.destroy();
+    if (!this.#session) return;
+    this.#session.destroy();
+    this.#session = undefined;
   }
   static #transferSession(conn: PgConnection): PgSession {
     const session = conn.#getSession();
@@ -63,7 +61,8 @@ export class PgConnection extends QueryOperation implements AsyncDisposable, Sin
     return session;
   }
   static #getConnectionSession(conn: PgConnection): PgSession {
-    return conn.#getSession();
+    if (!conn.#session) throw new HandleUnavailableError("Session is not available");
+    return conn.#session;
   }
   static async connect<T extends ConnectionSource>(source: T, options: PgConnectOptions<T>): Promise<PgConnection> {
     const session = await connectPgSession(source, options);
@@ -93,39 +92,40 @@ export class PgPoolConnection extends QueryOperation implements Disposable {
       () => this.#getSession(),
       () => {
         const session = this.#getSession();
-        this.#isLocked = false;
+        this.#isLocked = true;
         return session;
       },
       () => void (this.#isLocked = false),
     );
     this.#session = session;
     this.#onRelease = onRelease;
+    this.processId = session.processId;
   }
 
   #session?: PgSession;
   #isLocked = false;
   #onRelease: (session: PgSession) => void;
-  #getSessionSafe() {
-    if (!this.#session) throw new HandleUnavailableError("Session is not available");
-    return this.#session;
-  }
   #getSession() {
     if (!this.#session) throw new HandleUnavailableError("Session is not available");
     if (this.#isLocked) throw new HandleUnavailableError("Session is locked");
     return this.#session;
   }
-  get processId(): number | null {
-    const session = this.#getSessionSafe();
-    if (!session) return null;
-    return session.processId;
-  }
+  readonly processId: number | null;
   release(): void {
-    const session = this.#getSession();
+    if (!this.#session) return;
+    const session = this.#session;
     this.#session = undefined;
     this.#onRelease(session);
   }
+  destroy(): void {
+    if (!this.#session) return;
+    const session = this.#session;
+    this.#session = undefined;
+    session.destroy();
+    this.#onRelease(session);
+  }
   get released(): boolean {
-    return !this.#getSessionSafe();
+    return !this.#session;
   }
 
   [Symbol.dispose](): void {
