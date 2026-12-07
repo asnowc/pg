@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { getJsDataEncoder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1, JsDataEncoder } from "@asla/pg";
+import { getJsDataEncoder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1, JsDataEncodeDefined } from "@asla/pg";
 import { PgOid } from "@/util/pg_oid.ts";
 import { ReadBuffer } from "@/internal/ReadBuffer.ts";
 const encoderV1 = JS_DATA_ENCODER_V1;
@@ -16,7 +16,7 @@ function decodeBinary(oid: PgOid, value: Uint8Array): unknown {
   return result;
 }
 
-function encode(encoder: JsDataEncoder<unknown>, value: unknown): Uint8Array {
+function encode(encoder: JsDataEncodeDefined<unknown>, value: unknown): Uint8Array {
   const byteLength = "byteLength" in encoder ? encoder.byteLength : encoder.startEncode(value).byteLength;
   const output = new Uint8Array(byteLength);
   const writer = {

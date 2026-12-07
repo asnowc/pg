@@ -1,4 +1,4 @@
-import type { JsDataEncoder } from "@/interface/js_data_encoder.ts";
+import type { JsDataEncodeDefined } from "@/interface/js_data_encoder.ts";
 import type { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
 import type { FieldInfo } from "@/interface/Query.ts";
 import { calcCStringByteLength } from "@/internal/string.ts";
@@ -8,7 +8,7 @@ import { NullByteError } from "@/internal/error.ts";
  * @public
  * @since 0.3.0
  */
-export type CreatePrepareOptions = { args?: unknown[]; argsEncoders?: JsDataEncoder[]; statementName?: string };
+export type CreatePrepareOptions = { args?: unknown[]; argsEncoders?: JsDataEncodeDefined[]; statementName?: string };
 
 /**
  * 保存 SQL、参数及其编码器。参数与编码器必须一一对应；NULL 不编码。
@@ -45,7 +45,7 @@ export class PreparedStatement {
   }
 
   readonly args?: readonly unknown[];
-  readonly argsEncoders?: readonly JsDataEncoder[];
+  readonly argsEncoders?: readonly JsDataEncodeDefined[];
   readonly statementName?: string;
   readonly statementNameLength: number;
   readonly sqlStatement: string | Uint8Array;
@@ -91,7 +91,7 @@ function templateStringsArrayToTemplate(chunks: ReadonlyArray<string>) {
   }
   return template;
 }
-function calcArgsTotalByteLength(argsEncoders: readonly JsDataEncoder[], args: unknown[]) {
+function calcArgsTotalByteLength(argsEncoders: readonly JsDataEncodeDefined[], args: unknown[]) {
   let byteLength = 0;
   for (let i = 0; i < argsEncoders.length; i++) {
     if (args[i] === null) continue;

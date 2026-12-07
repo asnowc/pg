@@ -1,4 +1,4 @@
-import type { JsDataEncoder, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
+import type { JsDataEncodeDefined, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
 import { booleanEncoder, bytesEncoder, f64Encoder, int4Encoder, stringEncoder } from "./_encoder/base.ts";
 import {
   dateEncoder,
@@ -29,14 +29,14 @@ function getObjectDataEncoder<C, T extends object>(map: ReadonlyMap<any, C>, dat
 }
 
 /** @public */
-export function getJsDataEncoderSafe<T>(map: JSDataEncoderMap, data: T): JsDataEncoder<T> | undefined {
+export function getJsDataEncoderSafe<T>(map: JSDataEncoderMap, data: T): JsDataEncodeDefined<T> | undefined {
   if (data === null) throw new TypeError(`null cannot be encoded`);
   const encoder = typeof data === "object" ? getObjectDataEncoder(map, data) : map.get(typeof data);
   if (!encoder) return undefined;
   return typeof encoder === "function" ? encoder(data) : encoder;
 }
 /** @public */
-export function getJsDataEncoder<T>(map: JSDataEncoderMap, data: T): JsDataEncoder<T> {
+export function getJsDataEncoder<T>(map: JSDataEncoderMap, data: T): JsDataEncodeDefined<T> {
   const encoder = getJsDataEncoderSafe(map, data);
   if (!encoder) {
     const type = typeof data;
@@ -50,7 +50,7 @@ export const JS_DATA_ENCODER_V1: JSDataEncoderMap = createJsDataEncoderV1();
 
 /** @__NO_SIDE_EFFECTS__ */
 function createJsDataEncoderV1(): JSDataEncoderMap {
-  const map = new Map<Function | string | number, JsDataEncoder | ((value: unknown) => JsDataEncoder)>();
+  const map = new Map<Function | string | number, JsDataEncodeDefined | ((value: unknown) => JsDataEncodeDefined)>();
   map.set("string", stringEncoder);
   map.set("number", (value) => (Number.isInteger(value) ? int4Encoder : f64Encoder));
   map.set("boolean", booleanEncoder);

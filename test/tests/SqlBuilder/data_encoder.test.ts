@@ -1,10 +1,5 @@
 import { expect, test } from "vitest";
-import { getJsDataEncoder, JS_DATA_ENCODER_V1, PgOid } from "@asla/pg";
-import type {
-  JsDataFixedLengthEncoder,
-  JsDataVariableLengthEncoder,
-  WritableBuffer,
-} from "@/interface/js_data_encoder.ts";
+import { getJsDataEncoder, JS_DATA_ENCODER_V1, PgOid, WritableBuffer } from "@asla/pg";
 
 function createWriter(buffer: Uint8Array, offset = 0, end = buffer.byteLength): WritableBuffer {
   return {
@@ -20,24 +15,24 @@ function createEncoder(value: unknown) {
   const dataEncoder = getJsDataEncoder(JS_DATA_ENCODER_V1, value);
   const oid = dataEncoder.oid;
   let byteLength: number;
-  let encoder: JsDataFixedLengthEncoder | ReturnType<JsDataVariableLengthEncoder<any>["startEncode"]>;
+  let encodeInto: (writer: WritableBuffer) => boolean | void;
   if ("byteLength" in dataEncoder) {
     byteLength = dataEncoder.byteLength;
-    encoder = dataEncoder;
+    encodeInto = (writer) => dataEncoder.encodeInto(writer, value);
   } else {
     const target = dataEncoder.startEncode(value);
     byteLength = target.byteLength;
-    encoder = target;
+    encodeInto = (writer) => target.encodeInto(writer);
   }
-  return { oid, byteLength, encoder };
+  return { oid, byteLength, encodeInto };
 }
 function encode(value: unknown) {
-  const { byteLength, encoder, oid } = createEncoder(value);
+  const { byteLength, encodeInto, oid } = createEncoder(value);
   const testOffset = 2;
   const buffer = new Uint8Array(testOffset + byteLength + 2).fill(0xaa);
 
   const writer = createWriter(buffer, testOffset, testOffset + byteLength);
-  encoder.encodeInto(writer, value);
+  encodeInto(writer);
   expect(writer.writeOffset).toBe(testOffset + byteLength);
   expect(buffer.subarray(0, testOffset).toHex()).toBe("aaaa");
   expect(buffer.subarray(testOffset + byteLength).toHex()).toBe("aaaa");
@@ -71,16 +66,16 @@ test("布尔值和字节数组写入指定偏移", () => {
 });
 
 test("字符串目标缓冲区不足时保留完整字符并继续编码", () => {
-  const encodeResult = createEncoder("中文");
-  expect(encodeResult.byteLength).toBe(6);
+  const { byteLength, encodeInto, oid } = createEncoder("中文");
+  expect(byteLength).toBe(6);
   const first = createWriter(new Uint8Array(7).fill(0xaa), 1, 6);
-  expect(encodeResult.encoder.encodeInto(first)).toBe(true);
+  expect(encodeInto(first)).toBe(true);
   expect(first.writeOffset).toBe(4);
   expect(first.buffer.subarray(1, 4).toHex()).toBe("e4b8ad");
   expect(first.buffer.subarray(4).toHex()).toBe("aaaaaa");
   expect(first.buffer[0]).toBe(0xaa);
   const second = createWriter(new Uint8Array(3));
-  expect(encodeResult.encoder.encodeInto(second)).toBe(false);
+  expect(encodeInto(second)).toBe(false);
   expect(second.writeOffset).toBe(3);
   expect(second.buffer.toHex()).toBe("e69687");
 });

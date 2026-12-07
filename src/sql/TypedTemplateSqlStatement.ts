@@ -1,5 +1,5 @@
 import { TypedSqlStatement, PreparedStatement } from "@/class.ts";
-import { JsDataEncoder, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
+import { JsDataEncodeDefined, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
 import { getJsDataEncoder } from "./js_data_encoder.ts";
 import { PgColumnDataDecoder, PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
 import { NoDecoderError } from "@/internal/error.ts";
@@ -82,7 +82,7 @@ export class TypedTemplateSqlStatement<T = unknown> implements TypedSqlStatement
   }
 }
 
-const nullEncoder: JsDataEncoder = {
+const nullEncoder: JsDataEncodeDefined = {
   oid: 0,
   byteLength: 0,
   encodeInto() {},
@@ -92,7 +92,7 @@ const nullEncoder: JsDataEncoder = {
 function templateStringsArrayToSql(
   chunks: ReadonlyArray<string>,
   args: ReadonlyArray<unknown>,
-  encoders: ReadonlyArray<JsDataEncoder>,
+  encoders: ReadonlyArray<JsDataEncodeDefined>,
 ) {
   let template = chunks[0];
   for (let i = 0; i < args.length; i++) {

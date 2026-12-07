@@ -1,8 +1,8 @@
 /** @public */
-export type JsDataEncoder<T = unknown> = JsDataVariableLengthEncoder<T> | JsDataFixedLengthEncoder<T>;
+export type JsDataEncodeDefined<T = unknown> = JsDataEncoderFactory<T> | JsDataEncoder<T>;
 
 /** @public */
-export interface JsDataFixedLengthEncoder<T = unknown> {
+export interface JsDataEncoder<T = unknown> {
   readonly oid: number;
   readonly byteLength: number;
   encodeToText(value: T): string;
@@ -12,15 +12,15 @@ export interface JsDataFixedLengthEncoder<T = unknown> {
   encodeInto(writer: WritableBuffer, value: T): void;
 }
 /** @public */
-export interface JsDataVariableLengthEncoder<T> {
+export interface JsDataEncoderFactory<T> {
   readonly oid: number;
   encodeToText(value: T): string;
   startEncode(value: T): {
     readonly byteLength: number;
     /**
-     * @returns `false` if encoding is complete, `true` otherwise.
+     * @returns `false` or `undefined` if encoding is complete, `true` otherwise.
      */
-    encodeInto(writer: WritableBuffer): boolean;
+    encodeInto(writer: WritableBuffer): boolean | undefined;
   };
 }
 
@@ -31,7 +31,7 @@ export interface JsDataVariableLengthEncoder<T> {
  */
 export type JSDataEncoderMap = ReadonlyMap<
   Function | string | number,
-  JsDataEncoder<unknown> | ((value: unknown) => JsDataEncoder<unknown>)
+  JsDataEncodeDefined<unknown> | ((value: unknown) => JsDataEncodeDefined<unknown>)
 >;
 
 /** @public */

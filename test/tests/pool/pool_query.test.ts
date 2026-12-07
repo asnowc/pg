@@ -20,7 +20,7 @@ test("创建 query reader 时不会提前借用连接", async ({ pool }) => {
 
 test("SQL 错误后连接池仍可调度后续查询", async ({ pool }) => {
   await expect(pool.query("SELECT 1/0")).rejects.toThrow();
-  expect(pool.idleCount).toBe(1);
+  expect(pool.pipelineIdleCount).toBe(1);
   await pool.query("SELECT 1");
   expect(pool.totalCount + pool.connectingCount).toBe(1);
 });

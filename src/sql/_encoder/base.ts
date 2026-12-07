@@ -1,10 +1,10 @@
 import { calcCStringByteLength } from "@/internal/string.ts";
-import type { JsDataEncoder, WritableBuffer } from "@/interface/js_data_encoder.ts";
+import type { JsDataEncodeDefined, WritableBuffer } from "@/interface/js_data_encoder.ts";
 import { PgOid } from "@/util/pg_oid.ts";
 
 const textEncoder = new TextEncoder();
 
-export const stringEncoder: JsDataEncoder<string> = {
+export const stringEncoder: JsDataEncodeDefined<string> = {
   oid: PgOid.TEXT,
   encodeToText: String,
   startEncode(value) {
@@ -14,7 +14,7 @@ export const stringEncoder: JsDataEncoder<string> = {
       encodeInto(writer) {
         const { read, written } = textEncoder.encodeInto(
           value,
-          writer.buffer.subarray(writer.writeOffset, writer.buffer.byteLength),
+          writer.buffer.subarray(writer.writeOffset, writer.writeOffset + writer.writableLength),
         );
         writer.writeOffset += written;
         byteLength -= written;
@@ -24,7 +24,7 @@ export const stringEncoder: JsDataEncoder<string> = {
     };
   },
 };
-export const int4Encoder: JsDataEncoder<number> = {
+export const int4Encoder: JsDataEncodeDefined<number> = {
   oid: PgOid.INT4,
   encodeToText: String,
   byteLength: 4,
@@ -32,7 +32,7 @@ export const int4Encoder: JsDataEncoder<number> = {
     (writer.view.setInt32(writer.writeOffset, value), (writer.writeOffset += 4));
   },
 };
-export const f64Encoder: JsDataEncoder<number> = {
+export const f64Encoder: JsDataEncodeDefined<number> = {
   oid: PgOid.FLOAT8,
   encodeToText: String,
   byteLength: 8,
@@ -40,7 +40,7 @@ export const f64Encoder: JsDataEncoder<number> = {
     (writer.view.setFloat64(writer.writeOffset, value), (writer.writeOffset += 8));
   },
 };
-export const booleanEncoder: JsDataEncoder<boolean> = {
+export const booleanEncoder: JsDataEncodeDefined<boolean> = {
   oid: PgOid.BOOL,
   encodeToText: (value) => (value ? "true" : "false"),
   byteLength: 1,
@@ -48,7 +48,7 @@ export const booleanEncoder: JsDataEncoder<boolean> = {
     writer.buffer[writer.writeOffset++] = value ? 1 : 0;
   },
 };
-export const bytesEncoder: JsDataEncoder<Uint8Array> = {
+export const bytesEncoder: JsDataEncodeDefined<Uint8Array> = {
   oid: PgOid.BYTEA,
   encodeToText: (value) => `\\x${value.toHex()}`,
   startEncode(value) {
