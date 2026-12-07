@@ -1,6 +1,6 @@
 import { TypedSqlStatement, PreparedStatement } from "@/class.ts";
 import { JsDataEncoder, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
-import { getJsDataEncoder } from "@/codec/js_data_encoder.ts";
+import { getJsDataEncoder } from "./js_data_encoder.ts";
 import { PgColumnDataDecoder, PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
 import { NoDecoderError } from "@/internal/error.ts";
 import { FieldInfo } from "@/mod.ts";

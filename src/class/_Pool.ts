@@ -105,7 +105,7 @@ export function shiftSet<T>(set: Iterable<T>, target: { delete(value: T): boolea
 export function getMinQueryNumberSession(pool: Set<PgSession>, maxPipeline: number) {
   let minSession: PgSession | undefined;
   for (const session of pool) {
-    if (session.pendingQueyNumber >= maxPipeline) continue;
+    if (session.pendingQueyNumber > maxPipeline) continue;
     if (!minSession || session.pendingQueyNumber < minSession.pendingQueyNumber) {
       minSession = session;
     }

@@ -9,7 +9,7 @@ export interface JsDataFixedLengthEncoder<T = unknown> {
   /**
    * writer.writeableLength 必定大于等于 byteLength
    */
-  encodeInto(writer: WriterBuffer, value: T): void;
+  encodeInto(writer: WritableBuffer, value: T): void;
 }
 /** @public */
 export interface JsDataVariableLengthEncoder<T> {
@@ -20,7 +20,7 @@ export interface JsDataVariableLengthEncoder<T> {
     /**
      * @returns `false` if encoding is complete, `true` otherwise.
      */
-    encodeInto(writer: WriterBuffer): boolean;
+    encodeInto(writer: WritableBuffer): boolean;
   };
 }
 
@@ -35,7 +35,7 @@ export type JSDataEncoderMap = ReadonlyMap<
 >;
 
 /** @public */
-export interface WriterBuffer {
+export interface WritableBuffer {
   /** The underlying buffer where data is written. */
   readonly buffer: Uint8Array;
   /** A DataView for convenient reading and writing of different data types. */

@@ -1,7 +1,5 @@
 import { expect, test } from "vitest";
-import { getJsDataEncoder, JS_DATA_ENCODER_V1 } from "@/codec/js_data_encoder.ts";
-import { PG_DATA_DECODER_V1 } from "@/codec/pg_data_decoder.ts";
-import type { JsDataEncoder } from "@/interface/js_data_encoder.ts";
+import { getJsDataEncoder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1, JsDataEncoder } from "@asla/pg";
 import { PgOid } from "@/util/pg_oid.ts";
 import { ReadBuffer } from "@/internal/ReadBuffer.ts";
 const encoderV1 = JS_DATA_ENCODER_V1;

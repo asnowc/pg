@@ -1,12 +1,12 @@
 import type { JsDataEncoder, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
-import { booleanEncoder, bytesEncoder, f64Encoder, int4Encoder, stringEncoder } from "./encoder/base.ts";
+import { booleanEncoder, bytesEncoder, f64Encoder, int4Encoder, stringEncoder } from "./_encoder/base.ts";
 import {
   dateEncoder,
   instantEncoder,
   plainDateEncoder,
   plainDateTimeEncoder,
   plainTimeEncoder,
-} from "./encoder/date_time.ts";
+} from "./_encoder/date_time.ts";
 
 const DATA_TYPE_KEY = Symbol("Data type key");
 

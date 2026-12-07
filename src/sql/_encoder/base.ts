@@ -1,5 +1,5 @@
 import { calcCStringByteLength } from "@/internal/string.ts";
-import type { JsDataEncoder, WriterBuffer } from "@/interface/js_data_encoder.ts";
+import type { JsDataEncoder, WritableBuffer } from "@/interface/js_data_encoder.ts";
 import { PgOid } from "@/util/pg_oid.ts";
 
 const textEncoder = new TextEncoder();
@@ -54,7 +54,7 @@ export const bytesEncoder: JsDataEncoder<Uint8Array> = {
   startEncode(value) {
     return {
       byteLength: value.byteLength,
-      encodeInto(writer: WriterBuffer) {
+      encodeInto(writer: WritableBuffer) {
         const byteLength = Math.min(value.byteLength, writer.writableLength);
         writer.buffer.set(value.subarray(0, byteLength), writer.writeOffset);
         writer.writeOffset += byteLength;

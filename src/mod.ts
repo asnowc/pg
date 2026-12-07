@@ -15,6 +15,3 @@ export * from "./class.ts";
 export * from "./sql.ts";
 
 export * from "./util.ts";
-
-export * from "./codec/pg_data_decoder.ts";
-export * from "./codec/js_data_encoder.ts";

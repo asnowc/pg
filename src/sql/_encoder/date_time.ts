@@ -1,4 +1,4 @@
-import type { JsDataEncoder, WriterBuffer } from "@/interface/js_data_encoder.ts";
+import type { JsDataEncoder, WritableBuffer } from "@/interface/js_data_encoder.ts";
 import { PgOid } from "@/util/pg_oid.ts";
 
 const POSTGRES_EPOCH_DATE = Temporal.PlainDate.from("2000-01-01");
@@ -51,7 +51,7 @@ function plainTimeToMicroseconds(value: Temporal.PlainTime): bigint {
   );
 }
 
-function encodeTimestampInto(writer: WriterBuffer, value: Temporal.Instant): true {
+function encodeTimestampInto(writer: WritableBuffer, value: Temporal.Instant): true {
   const microseconds = (value.epochNanoseconds - POSTGRES_EPOCH_INSTANT.epochNanoseconds) / 1000n;
   writer.view.setBigInt64(writer.writeOffset, microseconds);
   writer.writeOffset += 8;
