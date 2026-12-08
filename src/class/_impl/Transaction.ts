@@ -74,12 +74,12 @@ export default class Transaction implements ITransaction {
 
   async savePoint(name: string): Promise<void> {
     checkName(name);
-    return new QueryReader(this.#getStateStrict, false, `SAVEPOINT ${name}`).then();
+    return await new QueryReader(this.#getStateStrict, false, `SAVEPOINT ${name}`);
   }
 
   async rollbackTo(name: string): Promise<void> {
     checkName(name);
-    return new QueryReader(this.#getStateStrict, false, `ROLLBACK TO SAVEPOINT ${name}`).then();
+    return await new QueryReader(this.#getStateStrict, false, `ROLLBACK TO SAVEPOINT ${name}`);
   }
   #destroySession(session: PgSession, error: Error) {
     this.#setState(error);
@@ -116,8 +116,8 @@ export default class Transaction implements ITransaction {
 
   async [Symbol.asyncDispose](): Promise<void> {
     if (!this.#state) return;
-    if (this.#state instanceof Error) throw this.#state;
-    if (this.#state instanceof ClosingState) return this.#state.promise;
+    if (this.#state instanceof Error) return;
+    if (this.#state instanceof ClosingState) return this.#state.promise.catch(() => {});
 
     return processMaybePromise(this.#state, (session) => {
       if (this.#locked) {

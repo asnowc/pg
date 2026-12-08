@@ -158,8 +158,8 @@ export default class Cursor<T> implements ICursor<T> {
   }
   async [Symbol.asyncDispose](): Promise<void> {
     if (!this.#state) return;
-    if (this.#state instanceof Error) throw this.#state; // 转发异常，绕开 Cursor Close failed 错误
-    if (this.#state instanceof ClosingState) return this.#state.promise;
+    if (this.#state instanceof Error) return;
+    if (this.#state instanceof ClosingState) return this.#state.promise.catch(() => {});
     await this.#close(this.#state);
   }
 }

@@ -24,17 +24,16 @@ import {
   prepareConnection,
   shiftSet,
   TimeoutChecker,
-} from "./_Pool.ts";
-import type { CreatePoolOptions } from "./_Pool.ts";
-import { poolForTest } from "./PgPoolForTest.ts";
-import Transaction from "./private/Transaction.ts";
-import Cursor from "./private/Cursor.ts";
-import MultipleQueryReader from "./private/MultipleQueryReader.ts";
+} from "./_impl/Pool.ts";
+import type { CreatePoolOptions } from "./_impl/Pool.ts";
+import Transaction from "./_impl/Transaction.ts";
+import Cursor from "./_impl/Cursor.ts";
+import MultipleQueryReader from "./_impl/MultipleQueryReader.ts";
 import { PgSession } from "@/protocol.ts";
-import QueryReader from "./private/QueryReader.ts";
-import { PoolCore } from "./_PoolCore.ts";
+import QueryReader from "./_impl/QueryReader.ts";
+import { PoolCore } from "./_impl/PoolCore.ts";
 
-export type { CreatePoolOptions } from "./_Pool.ts";
+export type { CreatePoolOptions } from "./_impl/Pool.ts";
 /** @public */
 export class PgPool
   implements
@@ -42,6 +41,7 @@ export class PgPool
     MultipleQueryOperation,
     CursorQueryOperation,
     TransactionQueryOperation,
+    AsyncDisposable,
     AsyncDisposable
 {
   #core: PoolCore;
@@ -210,14 +210,6 @@ export class PgPool
     options?: MultipleQueryOptions,
   ): IMultipleQueryReader<T> {
     return new MultipleQueryReader<T>(this.#getSession, queryable, options);
-  }
-
-  static {
-    poolForTest.getPooInternalPool = (pool: PgPool) => ({
-      pool: pool.#core.pool,
-      idle: pool.#core.idle,
-      inPipeline: pool.#core.pipeline,
-    });
   }
 }
 export type PoopQueryOptions = QueryOptions & {

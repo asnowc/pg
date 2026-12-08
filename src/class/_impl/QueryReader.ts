@@ -87,7 +87,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     return map;
   }
   then(onfulfilled?: () => void, onrejected?: (reason: unknown) => void): Promise<void> {
-    return this.info().then(onfulfilled ? () => onfulfilled() : undefined, onrejected);
+    return this.info().then(() => onfulfilled?.(), onrejected);
   }
 
   async *[Symbol.asyncIterator](): AsyncGenerator<T, QueryResultInfo, void> {

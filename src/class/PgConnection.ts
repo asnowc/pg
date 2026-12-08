@@ -1,8 +1,7 @@
 import type { PgSession } from "@/protocol.ts";
 import { ConnectionSource, PgConnectOptions } from "@/interface/Connection.ts";
 import { connectPgSession } from "@/protocol/connect_session.ts";
-import { SingleQueryOperation } from "@/interface/Query.ts";
-import { QueryOperation } from "@/class/QueryOperation.ts";
+import { QueryOperation } from "./_impl/QueryOperation.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 
 export let createPgConnection: (session: PgSession) => PgConnection;
@@ -12,7 +11,7 @@ export let getConnectionSession: (operation: PgConnection) => PgSession;
 /**
  * @public
  */
-export class PgConnection extends QueryOperation implements AsyncDisposable, SingleQueryOperation {
+export class PgConnection extends QueryOperation implements AsyncDisposable {
   private constructor(session: PgSession) {
     super(
       () => this.#getSession(),

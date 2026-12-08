@@ -96,9 +96,11 @@ export const PUBLIC_TABLE = {
 
 export const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
 
-export function getPublicTestTableById(conn: SingleQueryOperation, id: string | number) {
+export async function getPublicTestTableById(conn: SingleQueryOperation, id: string | number): Promise<string | null> {
   const statement = sql.create(`SELECT * FROM ${PUBLIC_TABLE.name} WHERE ${PUBLIC_TABLE.columns.id} = '${id}'`);
-  return conn.query<{ id: number; c: string }>(statement).firstRow();
+  const result = await conn.query<{ id: number; c: string }>(statement).firstRow();
+  if (!result) return result;
+  return result.c;
 }
 export function createPublicTestTable(conn: SingleQueryOperation) {
   return conn.query(
@@ -110,4 +112,9 @@ export function insetPublicTable(data: string[]) {
   return sql.create<{ id: number; c: string }>(
     `INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`,
   );
+}
+export async function insertTestTable(conn: SingleQueryOperation, data: string): Promise<number> {
+  const result = await conn.query(insetPublicTable([data])).firstRow();
+  if (!result) throw new Error("插入失败");
+  return result!.id;
 }

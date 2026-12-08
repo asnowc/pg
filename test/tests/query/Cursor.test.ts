@@ -128,7 +128,7 @@ describe("edge", function () {
       if (read) await expect(cursor.read(1)).rejects.toThrow();
     };
 
-    await expect(exec(true)).rejects.toThrow();
-    await expect(exec(false)).rejects.toThrow();
+    await expect(exec(true), "read() 处理了异常，Symbol.asyncDispose 不应抛出异常").resolves.toBeUndefined();
+    await expect(exec(false), "异常由 Symbol.asyncDispose 触发，应该抛出异常").rejects.toThrow();
   });
 });

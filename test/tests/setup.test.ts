@@ -1,4 +1,10 @@
-import { createPublicTestTable, getPublicTestTableById, insetPublicTable, test } from "@test/fixtures/db_connect.ts";
+import {
+  createPublicTestTable,
+  getPublicTestTableById,
+  insetPublicTable,
+  insertTestTable,
+  test,
+} from "@test/fixtures/db_connect.ts";
 import {
   connectFromNet,
   createSqlBuilder,
@@ -62,13 +68,9 @@ describe("事务查询", () => {
       await using t = conn.begin("READ COMMITTED");
 
       // 不依赖结果，直接通过流水线查询
-      const [r1, r2] = await Promise.all([
-        t.query(insetPublicTable(["p1"])).firstRow(),
-        t.query(insetPublicTable(["p2"])).firstRow(),
-        t.commit(),
-      ]);
-      await expect(getPublicTestTableById(conn, r1!.id)).resolves.not.toBeNull();
-      await expect(getPublicTestTableById(conn, r2!.id)).resolves.not.toBeNull();
+      const [r1, r2] = await Promise.all([insertTestTable(t, "p1"), insertTestTable(t, "p2"), t.commit()]);
+      await expect(getPublicTestTableById(conn, r1)).resolves.toBe("p1");
+      await expect(getPublicTestTableById(conn, r2)).resolves.toBe("p2");
     }
   });
   test("queryMultiple() 事务查询", async ({ conn }) => {
@@ -83,8 +85,8 @@ describe("事务查询", () => {
       COMMIT;
     `)
         .all();
-      await expect(getPublicTestTableById(conn, b[0].id)).resolves.not.toBeNull();
-      await expect(getPublicTestTableById(conn, c[0].id)).resolves.not.toBeNull();
+      await expect(getPublicTestTableById(conn, b[0].id)).resolves.toBe("p1");
+      await expect(getPublicTestTableById(conn, c[0].id)).resolves.toBe("p2");
     }
   });
   test("事务中流水线语句执行出错", async ({ conn }) => {

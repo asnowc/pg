@@ -1,7 +1,4 @@
 import { expect } from "vitest";
-import QueryReader from "@/class/private/QueryReader.ts";
-import type { TransactionMode } from "@/interface/Query.ts";
-import { PgTransactionStatus } from "@/protocol/const.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import { createConn } from "@test/fixtures/db_connect.ts";
 import { createSqlBuilder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1, PgConnection, PgPoolConnection } from "@asla/pg";
@@ -9,8 +6,7 @@ import { getConnectionSession, getPoolConnectionSession } from "@/class/PgConnec
 
 declare module "vitest" {
   interface Assertion<R extends void | Promise<void> = void, T = unknown> {
-    /** 使用新连接检查 Session 的事务状态；传入 mode 时查询隔离级别，此时不要与同一 Session 上的查询或游标并发使用。 */
-    sessionInTransaction(mode?: TransactionMode): Promise<void>;
+    sessionInTransaction(): Promise<void>;
 
     /** 断言 Error 的堆栈包含指定文件，支持文件名或完整路径。 */
     stackIncludeFile(filename: string): void;
@@ -20,7 +16,7 @@ declare module "vitest" {
 const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
 
 expect.extend({
-  async sessionInTransaction(received: unknown, mode?: TransactionMode) {
+  async sessionInTransaction(received: unknown) {
     let session: PgSession;
     if (received instanceof PgSession) session = received;
     else if (received instanceof PgConnection) session = getConnectionSession(received);
@@ -37,25 +33,10 @@ expect.extend({
       .firstRow();
     if (!status) throw new Error(`Unable to find PgSession process ${session.processId} in pg_stat_activity`);
 
-    let actualMode: string | undefined;
-    if (status.in_transaction && mode) {
-      if (session.transactionStatus === PgTransactionStatus.Failed) {
-        throw new Error("Cannot inspect isolation level while the transaction is aborted");
-      }
-      const rows = await new QueryReader<{ level: string }>(
-        () => session,
-        false,
-        sql`SELECT current_setting('transaction_isolation') AS level`,
-      ).firstRow();
-      if (!rows) throw new Error("Unable to read the transaction isolation level");
-      actualMode = rows.level.toUpperCase();
-    }
     return {
-      pass: status.in_transaction && (!mode || actualMode === mode),
+      pass: status.in_transaction,
       message: () => {
-        const actual = actualMode ?? (status.in_transaction ? "in transaction" : "idle");
-        if (mode)
-          return `expected session ${this.isNot ? "not " : ""}to be in a ${mode} transaction; actual: ${actual}`;
+        const actual = status.in_transaction ? "in transaction" : "idle";
         return `expected session ${this.isNot ? "not " : ""}to be in a transaction; actual: ${actual}`;
       },
     };

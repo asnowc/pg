@@ -15,10 +15,10 @@ import type {
 } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "@/class/PreparedStatement.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
-import Transaction from "./private/Transaction.ts";
-import Cursor from "./private/Cursor.ts";
-import MultipleQueryReader from "./private/MultipleQueryReader.ts";
-import QueryReader from "./private/QueryReader.ts";
+import Transaction from "./Transaction.ts";
+import Cursor from "./Cursor.ts";
+import MultipleQueryReader from "./MultipleQueryReader.ts";
+import QueryReader from "./QueryReader.ts";
 import { MaybePromise } from "@/internal/AsyncAble.ts";
 
 export class QueryOperation
