@@ -25,6 +25,10 @@ export class PgDatabaseError extends Error {
     this.info = fields;
   }
 }
+/** 
+ * 由前一次查询失败引发的错误。
+ * @public
+ */
 export class PreviousQueryError extends Error {
   constructor(options?: ErrorOptions) {
     super("Previous query error", options);

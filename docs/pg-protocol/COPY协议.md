@@ -1,8 +1,9 @@
-# PostgreSQL COPY 协议
+# PostgreSQL COPY 与流复制协议
 
 PostgreSQL 的 `COPY` 命令用于在客户端和服务端之间高速传输大量数据。当服务端执行
 `COPY ... FROM STDIN`、`COPY ... TO STDOUT` 或复制命令时，连接会暂时进入独立的 COPY
 子协议；传输结束后，连接再回到此前的简单查询或扩展查询协议。
+协议总览、消息格式入口和版本边界见 [README](README.md)。
 
 ## COPY 模式
 
@@ -133,6 +134,46 @@ sequenceDiagram
 - 双方都发送 `CopyDone` 后，COPY BOTH 才结束。
 
 `CopyData` 在复制模式中只是外层载体，其内部还包含 `XLogData`、主库 keepalive、standby status update 等复制子协议消息。
+
+## 流复制
+
+流复制是 PostgreSQL 的协议能力，不代表本库已经支持。完整语法、消息字段和版本要求参见
+[流复制协议](https://www.postgresql.org/docs/18/protocol-replication.html)、
+[逻辑复制协议](https://www.postgresql.org/docs/18/protocol-logical-replication.html)及
+[逻辑复制消息格式](https://www.postgresql.org/docs/18/protocol-logicalrep-message-formats.html)。
+
+### 复制连接
+
+复制连接仍经历传输、启动和认证阶段，但在 `StartupMessage` 中指定 `replication`：
+
+- `true` 等布尔真值进入物理复制模式，使用复制命令而非普通 SQL。
+- `database` 进入连接到指定数据库的逻辑复制模式，可以执行复制命令和普通 SQL。
+
+这两种 walsender 模式只使用简单查询协议。复制需要相应的服务端配置、权限和可能的复制槽；
+不能把连接模式仅视作对普通 SQL 查询加一个参数。
+
+常见复制命令包括 `IDENTIFY_SYSTEM`、`CREATE_REPLICATION_SLOT`、`DROP_REPLICATION_SLOT` 和
+`START_REPLICATION`。具体支持的命令、选项、返回结构和版本差异以服务端文档为准。
+`START_REPLICATION` 成功后通常返回 `CopyBothResponse` 并进入双向 COPY；特殊的时间线边界等情况可能不进入 COPY。
+
+### 双向复制数据
+
+复制协议将子消息放在外层 `CopyData` 的消息体内。解析时先完成 PostgreSQL 消息分帧，再按复制模式解释内容；
+子消息的类型字节与外层类型字节不是同一个命名空间。
+
+例如物理流复制中，服务端可发送 WAL 数据 `XLogData`（`w`）和 keepalive（`k`）；客户端可发送状态更新
+（`r`）或 hot standby feedback（`h`）。消息包含 WAL 位置、时间戳和相应状态，keepalive 可要求及时反馈。
+接收、写入、持久化和回放进度具有不同含义，不应把收到数据等同于持久化或应用完成。
+复制槽及反馈会影响服务端保留 WAL 和事务相关资源，应按照消费进度和故障恢复需求管理。
+
+### 逻辑复制
+
+逻辑复制使用 `START_REPLICATION ... LOGICAL` 和输出插件；内置的 `pgoutput` 有独立的逻辑复制协议版本，
+与连接使用的前后端协议 3.0 / 3.2 无关。不同插件、选项和服务端版本可能产生不同的消息。
+
+`pgoutput` 可发送事务开始/提交、关系和类型元数据、插入/更新/删除等消息；大事务流式传输及两阶段事务还有
+额外消息。接收端需要维护关系和类型元数据，处理关系定义变化，并按事务边界处理变更；不能把每个 `CopyData`
+都当作独立提交的业务事件。需要实现完整解码时，应按选用版本对照官方消息格式。
 
 ## 简单查询与扩展查询
 

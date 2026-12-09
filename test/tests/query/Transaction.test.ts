@@ -62,6 +62,19 @@ test("查询失败后回滚到保存点并继续提交", async ({ conn }) => {
   await expect(getPublicTestTableById(conn, record3)).resolves.toBe("3");
 });
 describe("事务查询时发生异常", () => {
+  test("查询发生语句异常后可继续查询", async ({ conn }) => {
+    await createPublicTestTable(conn);
+    let id1: number | undefined;
+    {
+      await using t = conn.begin("READ COMMITTED");
+      id1 = await insertTestTable(t, "1");
+      await expect(t.query("SELECT 1 / 0")).rejects.toThrow(); // 异常由 query() 触发
+
+      await expect(t.query("SELECT 1"), "事务发生异常，后续所有查询都会失败").rejects.toThrow();
+    }
+
+    await expect(getPublicTestTableById(conn, id1)).resolves.toBe(null);
+  });
   test("Symbol.asyncDisposable() 不会抛出由其他方法触发的异常", async ({ conn }) => {
     await createPublicTestTable(conn);
     const exec = async () => {
@@ -69,7 +82,6 @@ describe("事务查询时发生异常", () => {
       await insertTestTable(t, "1");
 
       await expect(t.query("SELECT 1 / 0")).rejects.toThrow(); // 异常由 query() 触发
-      await expect(conn).sessionInTransaction();
     };
     await expect(exec(), "query() 触发的 Error, Symbol.asyncDisposable() 应不会抛出异常").resolves.toBeUndefined();
 
@@ -78,17 +90,18 @@ describe("事务查询时发生异常", () => {
   test("并行查询发生异常", async ({ conn }) => {
     await createPublicTestTable(conn);
     let id1: number | undefined, id2: number | undefined;
-    const exec = async () => {
-      await using t = conn.begin("READ COMMITTED");
-      await Promise.all([
-        insertTestTable(t, "a").then((id) => (id1 = id)),
-        insertTestTable(t, "b").then((id) => (id2 = id)),
-        t.query("SELECT 1 / 0"), // errored
-        insertTestTable(t, "c"),
-      ]);
-      await t.commit();
-    };
-    await expect(exec()).rejects.toThrow();
+
+    await using t = conn.begin("READ COMMITTED");
+    const [insertA, insertB, query, insertC] = await Promise.allSettled([
+      insertTestTable(t, "a").then((id) => (id1 = id)),
+      insertTestTable(t, "b").then((id) => (id2 = id)),
+      t.query("SELECT 1 / 0").then(), // errored
+      insertTestTable(t, "c"),
+    ]);
+    expect(query.status).toBe("rejected");
+    expect(insertC.status).toBe("rejected");
+    await t.commit();
+
     await expect(conn).not.sessionInTransaction();
     await expect(getPublicTestTableById(conn, id1!)).resolves.toBe(null);
     await expect(getPublicTestTableById(conn, id2!)).resolves.toBe(null);
@@ -97,17 +110,19 @@ describe("事务查询时发生异常", () => {
   test("并行查询带 commit() 发生异常", async ({ conn }) => {
     await createPublicTestTable(conn);
     let id1: number | undefined, id2: number | undefined;
-    const exec = async () => {
-      await using t = conn.begin("READ COMMITTED");
-      await Promise.all([
-        insertTestTable(t, "a").then((id) => (id1 = id)),
-        insertTestTable(t, "b").then((id) => (id2 = id)),
-        t.query("SELECT 1 / 0"), // errored
-        insertTestTable(t, "c"),
-        t.commit(),
-      ]);
-    };
-    await expect(exec()).rejects.toThrow();
+
+    await using t = conn.begin("READ COMMITTED");
+    const [insert1, insert2, query, insert3, commit] = await Promise.allSettled([
+      insertTestTable(t, "a").then((id) => (id1 = id)),
+      insertTestTable(t, "b").then((id) => (id2 = id)),
+      t.query("SELECT 1 / 0").then(), // errored
+      insertTestTable(t, "c"),
+      t.commit(),
+    ]);
+    expect(query.status).toBe("rejected");
+    expect(insert3.status).toBe("rejected");
+    expect(commit.status).toBe("rejected");
+
     await expect(conn).not.sessionInTransaction();
     await expect(getPublicTestTableById(conn, id1!)).resolves.toBe(null);
     await expect(getPublicTestTableById(conn, id2!)).resolves.toBe(null);

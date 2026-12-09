@@ -1,5 +1,3 @@
-import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
-
 /**
  * 报文格式、长度或状态违反 PostgreSQL 协议。
  */
