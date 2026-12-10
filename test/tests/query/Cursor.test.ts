@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { createConn, sql, test } from "@test/fixtures/db_connect.ts";
-import type { CursorReadResult } from "@asla/pg";
+import { PgDatabaseError, type CursorReadResult } from "@asla/pg";
 import { getRejectError } from "@test/utils/error.ts";
 import { describe } from "node:test";
 
@@ -95,7 +95,16 @@ test("Symbol.asyncDispose() 关闭游标", async ({ conn }) => {
   }
   await expect(conn.query(`SELECT 1`).rowCount()).resolves.toBe(1);
 });
-describe("edge", function () {
+describe("edge cases for Cursor", function () {
+  test("parse 失败", async ({ conn }) => {
+    const exec = async () => {
+      await using cursor = conn.open(sql`SELECTEEE`);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await cursor.readRows(10);
+    };
+    await expect(exec()).rejects.toThrow(PgDatabaseError);
+    await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
+  });
   test("Symbol.asyncDispose() 游标关闭失败会抛出异常", async ({ conn }) => {
     const exec = async () => {
       await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);

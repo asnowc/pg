@@ -91,7 +91,6 @@ export class QueryReadQueue {
     });
     parsers.set(MSCode.PortalSuspended, () => {
       const current = this.getPortal();
-      this.shift();
       current.portalSuspended();
     });
     parsers.set(MSCode.EmptyQueryResponse, () => this.getPortal().emptyQueryResponse());
@@ -110,7 +109,9 @@ export class QueryReadQueue {
       const isNoSyncInReadQueue = !this.head;
       if (isNoSyncInReadQueue) queryWrite.sync();
     });
-    parsers.set(MSCode.RowDescription, (reader, remaining) => this.getPortal().rowDescription(reader, remaining));
+    parsers.set(MSCode.RowDescription, (reader, remaining) => {
+      this.getPortal().rowDescription(reader, remaining);
+    });
 
     // 匹配 SYNC
     parsers.setFullParser(MSCode.ReadyForQuery, (body) => {
@@ -133,19 +134,41 @@ export class QueryReadQueue {
       current.resolve?.();
     });
 
-    parsers.set(MSCode.ParseComplete, (body) => {});
-    parsers.set(MSCode.BindComplete, (body) => {});
-    parsers.set(MSCode.CloseComplete, (body) => {
+    parsers.set(MSCode.ParseComplete, (body) => {
       const current = this.getReceiver();
+      switch (current.taskType) {
+        case ReceiverType.ExtendedQuery:
+          current.parseCompleted = true;
+          break;
+        default:
+          break;
+      }
+    });
+    parsers.set(MSCode.BindComplete, (body) => {
+      const current = this.getReceiver();
+      switch (current.taskType) {
+        case ReceiverType.ExtendedQuery:
+          current.bindCompleted = true;
+          break;
+        default:
+          break;
+      }
+    });
+    parsers.set(MSCode.CloseComplete, (body) => {
+      let current = this.getReceiver();
+      if (current.taskType === ReceiverType.ExtendedQuery) {
+        this.shift();
+        current = this.getReceiver();
+      }
       switch (current.taskType) {
         case ReceiverType.CloseStatement:
         case ReceiverType.ClosePortal:
+          this.shift();
+          current.resolve?.();
           break;
         default:
           throw new InternalError("Unexpected CloseComplete for a non-close task");
       }
-      this.shift();
-      current.resolve?.();
     });
   }
   private getReceiver(): ResultReceiver {

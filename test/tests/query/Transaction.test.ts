@@ -10,6 +10,7 @@ import {
 import { HandleUnavailableError, SessionDestroyedError } from "@/internal/error.ts";
 import { getRejectError } from "@test/utils/error.ts";
 import { getTransactionIsolation } from "@test/utils/query.ts";
+import { PgDatabaseError } from "@/error.ts";
 
 test("提交事务持久化修改并释放连接", async ({ conn }) => {
   await createPublicTestTable(conn);
@@ -161,6 +162,15 @@ test("事务并行查询", async ({ conn }) => {
 });
 
 describe("edge cases for transactions", () => {
+  test("parse 失败", async ({ conn }) => {
+    const exec = async () => {
+      await using t = conn.begin("READ COMMITTED");
+      await t.query("SELECTEEE");
+    };
+    await expect(exec()).rejects.toThrow(PgDatabaseError);
+    await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
+    await expect(conn).not.sessionInTransaction();
+  });
   test("不执行任何操作", async ({ conn }) => {
     {
       await using t = conn.begin("READ COMMITTED");

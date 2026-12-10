@@ -33,8 +33,7 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     return this.getSession(({ queryWriter }) => {
       return new Promise<QueryResult<T[number]>[]>((resolve, reject) => {
         const items: QueryResult<unknown>[] = [];
-        this.#portal.resolve = (result) => items.push(result);
-        this.#portal.reject = reject;
+        this.#portal.setListener((result) => items.push(result), reject);
         queryWriter.query(this.#portal);
         queryWriter.sync(() => resolve(items as QueryResult<T[number]>[]), reject);
         queryWriter.flush();
@@ -49,8 +48,7 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     return this.getSession(({ queryWriter }) => {
       return new Promise<QueryResult<T>>((resolve, reject) => {
         let last: QueryResult<any> | undefined;
-        this.#portal.resolve = (result) => (last = result);
-        this.#portal.reject = reject;
+        this.#portal.setListener((result) => (last = result), reject);
         queryWriter.query(this.#portal);
         queryWriter.flush();
         queryWriter.sync(() => {

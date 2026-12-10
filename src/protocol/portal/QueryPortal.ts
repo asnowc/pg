@@ -21,6 +21,8 @@ export class QueryPortal<D = unknown> {
   get hasRowDescription() {
     return this.fields !== undefined;
   }
+  parseCompleted: boolean = false;
+  bindCompleted: boolean = false;
   fields?: DecodeRowDescriptionResult[];
   private dataRowDecoder?: DataRowDecoder<Record<string, unknown>>;
   private failed = false;
@@ -35,12 +37,21 @@ export class QueryPortal<D = unknown> {
     options: QueryPortalOptions,
   ) {
     this.resolve = options.resolve;
-    this.reject = options.reject;
+    this.#reject = options.reject;
     this.onNotice = options.onNotice;
     this.getResultDecoder = options.getResultDecoder;
   }
-  resolve?: (resolver: QueryParserResult<D>) => void;
-  reject?: (reason: unknown) => void;
+  setListener(resolve?: (data: QueryParserResult<D>) => void, reject?: (error: unknown) => void) {
+    this.resolve = resolve;
+    this.#reject = reject;
+  }
+  #reject?: (error: unknown) => void;
+  private resolve?: (resolver: QueryParserResult<D>) => void;
+  reject(error: unknown) {
+    this.errored = error instanceof Error ? error : new Error(String(error));
+    this.#reject?.(error);
+  }
+  errored?: Error;
 
   finish(completed: boolean) {
     this.resolve?.({
@@ -61,6 +72,8 @@ export class QueryPortal<D = unknown> {
     this.rowCount = null;
     this.failed = false;
     this.fields = undefined;
+    this.parseCompleted = false;
+    this.bindCompleted = false;
     this.dataRowDecoder?.reset();
     this.rowDescriptionDecoder.reset();
   }

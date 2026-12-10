@@ -45,8 +45,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
         this.#portal.skipDecodeRow();
         queryWriter.parseBindExecute(this.#portal);
         if (this.#sync) queryWriter.sync();
-        this.#portal.resolve = resolve;
-        this.#portal.reject = reject;
+        this.#portal.setListener(resolve, reject);
       }).catch(throwRewrittenError);
     });
     return { rowCount, notices, fields };
@@ -57,8 +56,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
       return new Promise<QueryParserResult<any>>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal);
         if (this.#sync) queryWriter.sync();
-        this.#portal.resolve = resolve;
-        this.#portal.reject = reject;
+        this.#portal.setListener(resolve, reject);
       }).catch(throwRewrittenError);
     });
   }
@@ -72,8 +70,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
       queryWriter.closePortal(this.#portal);
       if (this.#sync) queryWriter.sync();
       return new Promise<QueryParserResult<any>>((resolve, reject) => {
-        this.#portal.resolve = resolve;
-        this.#portal.reject = reject;
+        this.#portal.setListener(resolve, reject);
       }).catch(throwRewrittenError);
     });
     return rows[0] ?? null;

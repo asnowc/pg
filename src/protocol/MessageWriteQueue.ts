@@ -79,19 +79,14 @@ export class QueryWriteQueue {
     this.writer.pushEncoder(TerminateFrame);
     return this.writer.pushClose();
   }
-
-  pushPortalIntoReadQueue(portal: StatementPortal) {
-    this.readQueue.push(portal);
-  }
   parseBindExecute(portal: StatementPortal, maxRows: number = 0) {
-    this.parse(portal.statement);
-    this.bind(portal.statement, portal.portalName);
+    this.prepare(portal);
     if (!portal.hasRowDescription) this.describePortal(portal);
     this.execute(portal, maxRows);
-    this.readQueue.push(portal);
     this.flush();
   }
   prepare(portal: StatementPortal) {
+    this.readQueue.push(portal);
     this.parse(portal.statement);
     this.bind(portal.statement, portal.portalName);
   }

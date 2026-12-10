@@ -70,17 +70,16 @@ export default class Cursor<T> implements ICursor<T> {
    *   - 不可恢复错误：游标会被销毁，连接也会被销毁
    */
   async #read(maxRows: number, session: PgSession): Promise<CursorReadResult<T>> {
+    if (this.#portal.errored) throw new Error("Cursor read failed", { cause: this.#portal.errored });
     //! 当前并发执行 read 会导致回调被覆盖，所以不能并行 read()，且并行 read 在游标中无意义
     let result: QueryParserResult<any>;
     try {
       result = await new Promise<QueryParserResult<any>>((resolve, reject) => {
         const { queryWriter } = session;
-        queryWriter.pushPortalIntoReadQueue(this.#portal);
         if (!this.#portal.hasRowDescription) queryWriter.describePortal(this.#portal);
         queryWriter.execute(this.#portal, maxRows);
         queryWriter.flush();
-        this.#portal.resolve = resolve;
-        this.#portal.reject = reject;
+        this.#portal.setListener(resolve, reject);
       });
     } catch (error) {
       if (error instanceof PgDatabaseError) {
