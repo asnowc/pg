@@ -17,6 +17,11 @@ test("then() 查询失败时调用 reject", async ({ conn }) => {
   await expect(conn.query(`SELECT 1/0`).then(resolve, reject)).resolves.toBeUndefined();
   expect(resolve).not.toHaveBeenCalled();
   expect(reject).toHaveBeenCalledOnce();
+  await expect(conn.query("SELECT 1").rowCount(), "query 识别后可以继续查询").resolves.toBe(1);
+});
+test("parse 失败后仍能继续调用 reject", async ({ conn }) => {
+  await expect(conn.query(`SE`).then()).rejects.toThrow(PgDatabaseError);
+  await expect(conn.query("SELECT 1").rowCount(), "query 识别后可以继续查询").resolves.toBe(1);
 });
 test("可直接 await ", async ({ conn }) => {
   await conn.query(`CREATE TEMP TABLE t(t1 VARCHAR)`);

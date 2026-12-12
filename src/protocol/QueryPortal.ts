@@ -9,7 +9,7 @@ import { ReceiverType } from "./portal/QueryTask.ts";
 export * from "./portal/QueryPortal.ts";
 export * from "./portal/QueryTask.ts";
 
-export class StatementPortal extends QueryPortal {
+export class StatementPortal<T = unknown> extends QueryPortal<T> {
   constructor(statement: SqlStatement | TypedSqlStatement, options: QueryPortalOptions = {}) {
     let preparedStatement: PreparedStatement;
     if (typeof statement === "string" || statement instanceof Uint8Array) {

@@ -67,6 +67,15 @@ export class PgSession extends EventEmitter {
   get transactionStatus() {
     return this.readQueue.transactionStatus;
   }
+  get sessionError(): Error | undefined {
+    return this.readQueue.error;
+  }
+  get autoSyncOnError(): boolean {
+    return this.readQueue.autoSyncOnError;
+  }
+  set autoSyncOnError(value: boolean) {
+    this.readQueue.autoSyncOnError = value;
+  }
 
   readonly queryWriter: QueryWriteQueue;
   private readonly readQueue = new QueryReadQueue(() => {

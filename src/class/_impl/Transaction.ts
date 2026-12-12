@@ -8,7 +8,7 @@ import type {
 } from "@/interface/Query.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
-import { PgSession } from "@/protocol.ts";
+import { PgSession, PgTransactionStatus } from "@/protocol.ts";
 import Cursor from "./Cursor.ts";
 import { TypedSqlStatement } from "../PreparedStatement.ts";
 import QueryReader from "./QueryReader.ts";
@@ -28,6 +28,7 @@ export default class Transaction implements ITransaction {
   ) {
     const prepare = (session: PgSession) => {
       this.#setState(session);
+      session.autoSyncOnError = true;
       session.queryWriter.beginTransaction(this.mode);
     };
     if (session instanceof Promise) {
@@ -49,7 +50,6 @@ export default class Transaction implements ITransaction {
   #setState(session: undefined | MaybePromise<PgSession> | ClosingState | Error) {
     this.#state = session;
   }
-
   #getStateStrict = () => {
     if (this.#state instanceof PgSession || this.#state instanceof Promise) {
       if (this.#locked) throw new HandleUnavailableError("Transaction session is not available");
@@ -87,14 +87,22 @@ export default class Transaction implements ITransaction {
     this.onRelease(session);
   }
   #sendEnd(session: PgSession, commit: boolean): Promise<void> {
-    const promise = new Promise<void>((resolve, reject) => {
+    const syncPromise = new Promise<PgTransactionStatus>((resolve, reject) =>
+      session.queryWriter.sync(resolve, reject),
+    );
+    const end = new Promise<PgTransactionStatus>((resolve, reject) => {
       commit
         ? session.queryWriter.commitTransaction(resolve, reject)
         : session.queryWriter.rollbackTransaction(resolve, reject);
-    }).then(
-      () => {
-        this.onRelease(session);
+    });
+    const promise = Promise.all([syncPromise, end]).then(
+      ([prev, status]) => {
+        session.autoSyncOnError = false;
         this.#setState(undefined);
+        this.onRelease(session);
+        if (prev === PgTransactionStatus.Failed && commit) {
+          throw new Error("Transaction commit failed");
+        }
       },
       (error) => {
         this.#destroySession(session, error instanceof Error ? error : new Error(String(error)));
@@ -129,3 +137,7 @@ export default class Transaction implements ITransaction {
     });
   }
 }
+`Error: Cursor read failed
+    at rewriteReadError (D:/repo/asnowc/pg/src/class/_impl/Cursor.ts:194:10)
+    at D:/repo/asnowc/pg/src/class/_impl/Cursor.ts:108:13
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)`

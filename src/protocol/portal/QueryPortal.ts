@@ -6,29 +6,35 @@ import { FieldInfo, QueryResult } from "@/interface/Query.ts";
 import { decodeUTF16String } from "@/internal/string.ts";
 import { DecodeRowDescriptionResult, RowDescriptionDecoder } from "./RowDescriptionDecoder.ts";
 import { DataRowDecoder } from "./DataRowDecoder.ts";
+import { PgSessionRecoverableError } from "@/internal/error.ts";
 
 export interface QueryPortalOptions {
   onNotice?: (info: { notice: string }) => void;
   /** 如果不指定，则使用默认的列数据解码器。 */
   getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
-  resolve?: (data: QueryParserResult<any>) => void;
-  reject?: (error: unknown) => void;
 }
+export type PortalSuccessResult = number | null;
+export type PortalResult = number | null | Error;
 
 export class QueryPortal<D = unknown> {
   private readonly getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
   readonly portalName?: string;
-  get hasRowDescription() {
-    return this.fields !== undefined;
-  }
   parseCompleted: boolean = false;
   bindCompleted: boolean = false;
   fields?: DecodeRowDescriptionResult[];
   private dataRowDecoder?: DataRowDecoder<Record<string, unknown>>;
-  private failed = false;
-  private rows: D[] = [];
-  private notices: string[] = [];
-  private rowCount: number | null = null;
+  private decodeError?: PgSessionRecoverableError;
+  rows: D[] = [];
+  notices: string[] = [];
+  /** 如果存在， 表示 Portal 是 commandComplete 或 errorResponse */
+  result?: PortalResult;
+  get error() {
+    return this.result instanceof Error ? this.result : undefined;
+  }
+  get rowCount() {
+    if (this.result instanceof Error) return undefined;
+    return this.result;
+  }
 
   onNotice?: (info: { notice: string }) => void;
 
@@ -36,44 +42,40 @@ export class QueryPortal<D = unknown> {
     readonly taskType: ReceiverType.ExtendedQuery | ReceiverType.SimpleQuery,
     options: QueryPortalOptions,
   ) {
-    this.resolve = options.resolve;
-    this.#reject = options.reject;
     this.onNotice = options.onNotice;
     this.getResultDecoder = options.getResultDecoder;
   }
-  setListener(resolve?: (data: QueryParserResult<D>) => void, reject?: (error: unknown) => void) {
-    this.resolve = resolve;
-    this.#reject = reject;
+  setListener(
+    onComplete?: (result: PortalSuccessResult) => void,
+    onError?: (error: unknown) => void,
+    onSuspended?: () => void,
+  ) {
+    this.onComplete = onComplete;
+    this.#onError = onError;
+    this.onSuspended = onSuspended;
   }
-  #reject?: (error: unknown) => void;
-  private resolve?: (resolver: QueryParserResult<D>) => void;
-  reject(error: unknown) {
-    this.errored = error instanceof Error ? error : new Error(String(error));
-    this.#reject?.(error);
-  }
-  errored?: Error;
-
-  finish(completed: boolean) {
-    this.resolve?.({
-      completed: completed,
-      notices: this.notices,
-      rows: this.rows,
-      fields: this.fields ?? [],
-      rowCount: this.rowCount,
-    });
+  resetRows() {
+    this.rows = [];
+    this.notices = [];
   }
   skipDecodeRow() {
     this.dataRowDecoder = undefined;
   }
 
+  #onError?: (error: unknown) => void;
+  private onComplete?: (result: PortalSuccessResult) => void;
+  private onSuspended?: () => void;
+  reject(error: unknown) {
+    this.setError(error instanceof Error ? error : new Error(String(error)));
+  }
+
   reset() {
+    // 只有简单查询才需要重置这些状态
     this.rows = [];
     this.notices = [];
-    this.rowCount = null;
-    this.failed = false;
+    this.result = undefined;
+    this.decodeError = undefined;
     this.fields = undefined;
-    this.parseCompleted = false;
-    this.bindCompleted = false;
     this.dataRowDecoder?.reset();
     this.rowDescriptionDecoder.reset();
   }
@@ -90,14 +92,13 @@ export class QueryPortal<D = unknown> {
   }
 
   dataRow(reader: ReadableBuffer, remainingByteLength: number): void {
-    if (this.failed || !this.dataRowDecoder) return skipData(reader, remainingByteLength);
+    if (this.decodeError || !this.dataRowDecoder) return skipData(reader, remainingByteLength);
     let row: unknown;
     const start = reader.readableStart;
     try {
       row = this.dataRowDecoder.next(reader, remainingByteLength);
     } catch (error) {
-      this.failed = true;
-      this.reject?.(error);
+      this.decodeError = new PgSessionRecoverableError("Failed to decode row", { cause: error });
       const remaining = remainingByteLength - (reader.readableStart - start);
       return skipData(reader, Math.max(0, remaining));
     }
@@ -107,16 +108,21 @@ export class QueryPortal<D = unknown> {
   }
 
   commandComplete(body: Uint8Array) {
-    this.rowCount = decodeRowCount(decodeUTF16String(body));
-    this.finish(true);
+    const rowCount = decodeRowCount(decodeUTF16String(body)) ?? null;
+    if (this.decodeError) return this.#onError?.(this.decodeError);
+    this.onComplete?.(rowCount);
   }
   emptyQueryResponse(): void {
-    this.rowCount = 0;
-    this.finish(true);
+    const error = new PgSessionRecoverableError("Unsupported empty query");
+    this.result = error;
+    this.#onError?.(error);
+  }
+  setError(error: Error): void {
+    this.result = error;
+    this.#onError?.(error);
   }
   portalSuspended(): void {
-    this.finish(false);
-    this.rows = [];
+    this.onSuspended?.();
   }
 }
 

@@ -1,7 +1,6 @@
 import type { QueryResultInfo, QueryReader as IQueryReader, QueryResult } from "@/interface/Query.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
-import { PgSession } from "@/protocol.ts";
-import { QueryParserResult, StatementPortal, isTypedSqlStatement } from "@/protocol/QueryPortal.ts";
+import { PgSession, StatementPortal, isTypedSqlStatement, PortalSuccessResult } from "@/protocol.ts";
 import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
 import { TypedSqlStatement } from "../PreparedStatement.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
@@ -24,9 +23,9 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     }
   }
   #sync: boolean;
-  #portal: StatementPortal;
+  #portal: StatementPortal<any>;
   #getSession?: GetPgSession;
-  #send(handler: (session: PgSession) => Promise<QueryParserResult<T>>) {
+  #send<T>(handler: (session: PgSession) => Promise<T>) {
     const getSession = this.#getSession;
     if (!getSession) throw new HandleUnavailableError("QueryReader has already been consumed");
     this.#getSession = undefined;
@@ -40,40 +39,43 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     return result.rowCount ?? 0;
   }
   async info(): Promise<QueryResultInfo> {
-    const { fields, notices, rowCount } = await this.#send(({ queryWriter }) => {
-      return new Promise<QueryParserResult<any>>((resolve, reject) => {
+    const rowCount = await this.#send(({ queryWriter }) => {
+      return new Promise<PortalSuccessResult>((resolve, reject) => {
         this.#portal.skipDecodeRow();
         queryWriter.parseBindExecute(this.#portal);
         if (this.#sync) queryWriter.sync();
         this.#portal.setListener(resolve, reject);
       }).catch(throwRewrittenError);
     });
+    const { notices, fields = [] } = this.#portal;
     return { rowCount, notices, fields };
   }
 
   async results(): Promise<QueryResult<T>> {
-    return this.#send(({ queryWriter }) => {
-      return new Promise<QueryParserResult<any>>((resolve, reject) => {
+    const rowCount = await this.#send(({ queryWriter }) => {
+      return new Promise<PortalSuccessResult>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal);
         if (this.#sync) queryWriter.sync();
         this.#portal.setListener(resolve, reject);
       }).catch(throwRewrittenError);
     });
+    const { rows, notices, fields = [] } = this.#portal;
+    return { rowCount, rows, notices, fields };
   }
   async rows(): Promise<T[]> {
     const { rows } = await this.results();
     return rows;
   }
   async firstRow(): Promise<T | null> {
-    const { rows } = await this.#send(({ queryWriter }) => {
-      queryWriter.parseBindExecute(this.#portal, 1);
-      queryWriter.closePortal(this.#portal);
-      if (this.#sync) queryWriter.sync();
-      return new Promise<QueryParserResult<any>>((resolve, reject) => {
-        this.#portal.setListener(resolve, reject);
+    await this.#send(({ queryWriter }) => {
+      return new Promise<PortalSuccessResult | void>((resolve, reject) => {
+        queryWriter.parseBindExecute(this.#portal, 1);
+        queryWriter.closePortal(this.#portal);
+        if (this.#sync) queryWriter.sync();
+        this.#portal.setListener(resolve, reject, resolve);
       }).catch(throwRewrittenError);
     });
-    return rows[0] ?? null;
+    return this.#portal.rows[0] ?? null;
   }
 
   async map<K extends keyof T>(key: K): Promise<Map<T[K], T>> {

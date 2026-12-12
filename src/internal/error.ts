@@ -44,3 +44,13 @@ export class NullByteError extends Error {
     super("PostgreSQL SQL statements cannot contain null bytes");
   }
 }
+export class PgSessionRecoverableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "PgSessionRecoverableError";
+  }
+}
+
+export function isRecoverableError(error: unknown): error is PgSessionRecoverableError {
+  return error instanceof PgSessionRecoverableError;
+}

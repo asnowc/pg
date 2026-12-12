@@ -1,4 +1,5 @@
 import type { TransactionMode } from "@/interface/Query.ts";
+import type { PgTransactionStatus } from "./const.ts";
 import { PreparedStatement } from "@/class/PreparedStatement.ts";
 import { QueryReadQueue } from "./MessageReadQueue.ts";
 import { FRAME } from "./static_frame.ts";
@@ -40,7 +41,7 @@ export class QueryWriteQueue {
   flush() {
     this.writer.pushData(FRAME.FLUSH);
   }
-  sync(resolve?: (data?: undefined) => void, reject?: ErrorCallBack): void {
+  sync(resolve?: OkCallBack<PgTransactionStatus>, reject?: ErrorCallBack): void {
     this.writer.pushData(FRAME.SYNC);
     this.readQueue.enqueueSync(resolve, reject);
   }
@@ -62,13 +63,13 @@ export class QueryWriteQueue {
     writeExtended(this.writer, statement);
     this.readQueue.push({ taskType: ReceiverType.StartTransaction });
   }
-  commitTransaction(resolve?: OkCallBack, reject?: ErrorCallBack) {
+  commitTransaction(resolve?: OkCallBack<PgTransactionStatus>, reject?: ErrorCallBack) {
     const statement = new PreparedStatement("COMMIT");
     writeExtended(this.writer, statement);
     this.readQueue.push({ taskType: ReceiverType.EndTransaction });
     this.sync(resolve, reject);
   }
-  rollbackTransaction(resolve?: OkCallBack, reject?: ErrorCallBack) {
+  rollbackTransaction(resolve?: OkCallBack<PgTransactionStatus>, reject?: ErrorCallBack) {
     const statement = new PreparedStatement("ROLLBACK");
     writeExtended(this.writer, statement);
     this.readQueue.push({ taskType: ReceiverType.EndTransaction });
@@ -81,7 +82,7 @@ export class QueryWriteQueue {
   }
   parseBindExecute(portal: StatementPortal, maxRows: number = 0) {
     this.prepare(portal);
-    if (!portal.hasRowDescription) this.describePortal(portal);
+    if (!portal.fields) this.describePortal(portal);
     this.execute(portal, maxRows);
     this.flush();
   }

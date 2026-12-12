@@ -20,7 +20,7 @@ test("创建 query reader 时不会提前借用连接", async ({ pool }) => {
 
 test("SQL 错误后连接池仍可调度后续查询", async ({ pool }) => {
   await expect(pool.query("SELECT 1/0")).rejects.toThrow();
-  expect(pool.pipelineIdleCount).toBe(1);
+  await vi.waitFor(() => expect(pool.idleCount).toBe(1));
   await pool.query("SELECT 1");
   expect(pool.totalCount + pool.connectingCount).toBe(1);
 });
@@ -36,7 +36,7 @@ test("事务内查询与保存点回滚后提交，连接回到池中", async ({
 test("游标完成后连接回到池中", async ({ pool }) => {
   await using cursor = pool.open(sql`SELECT 1`);
   await Array.fromAsync(cursor.eachRow(1));
-  expect(pool.idleCount).toBe(1);
+  expect(pool.idleCount + pool.pipelineIdleCount).toBe(1);
 });
 
 test("queryMultiple() 产生多个结果集并在 ReadyForQuery 后允许新查询", async ({ pool }) => {

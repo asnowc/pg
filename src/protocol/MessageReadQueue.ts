@@ -6,9 +6,9 @@ import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
 import { AsyncMessageType } from "@/interface/protocol.ts";
 import type { QueryWriteQueue } from "./MessageWriteQueue.ts";
 import { CountLinkList, eachLink } from "@/internal/LinkList.ts";
-import { QueryPortal, CloseReceiver, EmptyReceiver, ReceiverType } from "./QueryPortal.ts";
+import { QueryPortal, CloseReceiver, EmptyReceiver, SyncReceiver, ReceiverType } from "./QueryPortal.ts";
 
-type ResultReceiver = QueryPortal | EmptyReceiver | CloseReceiver;
+type ResultReceiver = QueryPortal | EmptyReceiver | CloseReceiver | SyncReceiver;
 
 const MSCode = BackendMessageCode;
 
@@ -18,7 +18,9 @@ export class QueryReadQueue {
   get head() {
     return this.link.head;
   }
-
+  autoSyncOnError = false;
+  /** 如果存在，表示需要 Sync */
+  error?: Error;
   transactionStatus = PgTransactionStatus.Idle;
   /** 已入队但尚未到达对应 ReadyForQuery 的查询数。 */
   pendingQueyNumber = 0;
@@ -36,22 +38,23 @@ export class QueryReadQueue {
     this.pendingQueyNumber = 0;
     this.completedQueryNumber = 0;
   }
-  enqueueSync(resolve?: () => void, reject?: (error: unknown) => void): void {
+  enqueueSync(resolve?: (status: PgTransactionStatus) => void, reject?: (error: unknown) => void): void {
     this.push({ taskType: ReceiverType.Sync, resolve, reject });
+    this.error = undefined;
   }
   init(parsers: MessageParsers, queryWrite: QueryWriteQueue) {
     this.initLifecycleMessageListener(parsers);
     this.initQueryMessageListener(parsers, queryWrite);
   }
-  private rejectQueueToSync(error: Error) {
+  /**  返回是否成功找到 sync 节点  */
+  private rejectQueueToSync(error: Error): boolean {
     while (this.head) {
-      if (this.head.taskType === ReceiverType.Sync) {
-        rejectReceiver(this.head, error);
-        return;
-      }
+      if (this.head.taskType === ReceiverType.Sync) return true;
       rejectReceiver(this.head, error);
       this.shift();
     }
+    this.error = error;
+    return false;
   }
   private initQueryMessageListener(parsers: MessageParsers, queryWrite: QueryWriteQueue) {
     parsers.set(MSCode.DataRow, (reader, remaining) => this.getPortal().dataRow(reader, remaining));
@@ -104,10 +107,8 @@ export class QueryReadQueue {
 
       const afterError = new PreviousQueryError({ cause: error });
       // PostgreSQL drops the rest of this extended segment, including transaction control.
-
-      this.rejectQueueToSync(afterError);
-      const isNoSyncInReadQueue = !this.head;
-      if (isNoSyncInReadQueue) queryWrite.sync();
+      const existSync = this.rejectQueueToSync(afterError);
+      if (!existSync && this.autoSyncOnError) queryWrite.sync();
     });
     parsers.set(MSCode.RowDescription, (reader, remaining) => {
       this.getPortal().rowDescription(reader, remaining);
@@ -131,28 +132,16 @@ export class QueryReadQueue {
       this.pendingQueyNumber -= this.completedQueryNumber;
       this.completedQueryNumber = 0;
       if (!this.head) this.onIdle?.();
-      current.resolve?.();
+      current.resolve?.(status);
     });
 
     parsers.set(MSCode.ParseComplete, (body) => {
       const current = this.getReceiver();
-      switch (current.taskType) {
-        case ReceiverType.ExtendedQuery:
-          current.parseCompleted = true;
-          break;
-        default:
-          break;
-      }
+      if (current.taskType === ReceiverType.ExtendedQuery) current.parseCompleted = true;
     });
     parsers.set(MSCode.BindComplete, (body) => {
       const current = this.getReceiver();
-      switch (current.taskType) {
-        case ReceiverType.ExtendedQuery:
-          current.bindCompleted = true;
-          break;
-        default:
-          break;
-      }
+      if (current.taskType === ReceiverType.ExtendedQuery) current.bindCompleted = true;
     });
     parsers.set(MSCode.CloseComplete, (body) => {
       let current = this.getReceiver();

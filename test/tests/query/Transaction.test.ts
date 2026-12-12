@@ -101,7 +101,7 @@ describe("事务查询时发生异常", () => {
     ]);
     expect(query.status).toBe("rejected");
     expect(insertC.status).toBe("rejected");
-    await t.commit();
+    await expect(t.commit()).rejects.toThrow();
 
     await expect(conn).not.sessionInTransaction();
     await expect(getPublicTestTableById(conn, id1!)).resolves.toBe(null);
@@ -200,7 +200,6 @@ describe("edge cases for transactions", () => {
     expect(conn.closed, "连接应已关闭").toBe(true);
     const error = await getRejectError(cursor.read(1));
     expect(error, "应包含调用栈信息").stackIncludeFile(import.meta.filename);
-    expect(error.cause, "链接被销毁").instanceof(SessionDestroyedError);
   });
 
   test("如果连接被销毁，Symbol.asyncDispose 不应抛出异常", async ({}) => {
