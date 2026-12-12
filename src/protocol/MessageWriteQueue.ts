@@ -54,7 +54,9 @@ export class QueryWriteQueue {
     this.writer.pushEncoder(getClosePortalMessageEncoder(statement.portalName));
   }
 
-  query(portal: MultipleStatementPortal): void {
+  query(portal: MultipleStatementPortal, resolve?: OkCallBack<PgTransactionStatus>, reject?: ErrorCallBack): void {
+    this.readQueue.push(portal);
+    this.readQueue.enqueueSync(resolve, reject);
     this.writer.pushEncoder(new QueryMessageEncoder(portal.encoder, portal.statementsLength));
   }
 

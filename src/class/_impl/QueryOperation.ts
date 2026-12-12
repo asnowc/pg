@@ -54,6 +54,6 @@ export class QueryOperation
     queryable: SqlStatements,
     options?: QueryOptions,
   ): IMultipleQueryReader<T> {
-    return new MultipleQueryReader(this.#transferWriter, queryable, options);
+    return new MultipleQueryReader(this.#transferWriter, this.#releaseWriter, queryable, options);
   }
 }

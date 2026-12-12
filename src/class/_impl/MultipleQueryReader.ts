@@ -5,17 +5,24 @@ import {
   QueryResult,
 } from "@/interface/Query.ts";
 import { processMaybePromise } from "@/internal/AsyncAble.ts";
-import { MultipleStatementPortal, PgSession } from "@/protocol.ts";
+import { MultipleStatementPortal, PgSession, PgTransactionStatus } from "@/protocol.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { GetPgSession } from "./QueryReader.ts";
 
 export default class MultipleQueryReader<T extends any[] = unknown[]> implements IMultipleQueryReader<T> {
-  constructor(getSession: GetPgSession, queryable: SqlStatements, options?: MultipleQueryOptions) {
+  constructor(
+    getSession: GetPgSession,
+    onRelease: (session: PgSession) => void,
+    queryable: SqlStatements,
+    options?: MultipleQueryOptions,
+  ) {
     this.#getSession = getSession;
+    this.#onRelease = onRelease;
     this.#portal = new MultipleStatementPortal(queryable, options);
   }
   #portal: MultipleStatementPortal;
   #getSession?: GetPgSession;
+  #onRelease: (session: PgSession) => void;
   private getSession<T>(exec: (session: PgSession) => T) {
     if (!this.#getSession) {
       throw new HandleUnavailableError("MultipleQueryReader session is not available");
@@ -28,15 +35,33 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     const results = await this.allResults();
     return results.map((result) => result.rows) as T;
   }
-
+  #query(session: PgSession) {
+    return new Promise((resolve, reject) => {
+      session.queryWriter.query(
+        this.#portal,
+        (status) => {
+          if (status === PgTransactionStatus.Idle) {
+            resolve(undefined);
+          } else {
+            const error = new TransactionNotIdleError();
+            session.destroy(error);
+            reject(error);
+          }
+          this.#onRelease(session);
+        },
+        reject,
+      );
+    });
+  }
   allResults(): Promise<QueryResult<T[number]>[]> {
-    return this.getSession(({ queryWriter }) => {
+    return this.getSession((session) => {
       return new Promise<QueryResult<T[number]>[]>((resolve, reject) => {
-        const items: QueryResult<unknown>[] = [];
-        this.#portal.setListener((result) => items.push(result), reject);
-        queryWriter.query(this.#portal);
-        queryWriter.sync(() => resolve(items as QueryResult<T[number]>[]), reject);
-        queryWriter.flush();
+        const items: QueryResult<any>[] = [];
+        this.#portal.setListener((rowCount) => {
+          const { rows, fields = [], notices = [] } = this.#portal;
+          items.push({ rowCount, fields, notices, rows });
+        }, reject);
+        this.#query(session).then(() => resolve(items), reject);
       });
     });
   }
@@ -45,14 +70,15 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     return results[results.length - 1].rows as R;
   }
   lastResults<T>(): Promise<QueryResult<T>> {
-    return this.getSession(({ queryWriter }) => {
+    return this.getSession((session) => {
       return new Promise<QueryResult<T>>((resolve, reject) => {
         let last: QueryResult<any> | undefined;
-        this.#portal.setListener((result) => (last = result), reject);
-        queryWriter.query(this.#portal);
-        queryWriter.flush();
-        queryWriter.sync(() => {
-          if (!last) throw new Error("No results returned");
+        this.#portal.setListener((rowCount) => {
+          const { rows, fields = [], notices = [] } = this.#portal;
+          last = { rowCount, fields, notices, rows };
+        }, reject);
+        this.#query(session).then(() => {
+          if (!last) return reject(new Error("No results returned"));
           return resolve(last);
         }, reject);
       });
@@ -60,13 +86,17 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
   }
   then<T>(onfulfilled?: (data: undefined) => T, onrejected?: (reason: unknown) => void): Promise<T>;
   then(onfulfilled?: (data: undefined) => unknown, onrejected?: (reason: unknown) => void): Promise<unknown> {
-    return this.getSession(({ queryWriter }) => {
+    return this.getSession((session) => {
       return new Promise<undefined>((resolve, reject) => {
         this.#portal.skipDecodeRow();
-        queryWriter.query(this.#portal);
-        queryWriter.flush();
-        queryWriter.sync(resolve, reject);
+        this.#portal.setListener(undefined, reject);
+        this.#query(session).then(() => resolve(undefined), reject);
       }).then(onfulfilled, onrejected);
     });
+  }
+}
+class TransactionNotIdleError extends Error {
+  constructor() {
+    super("Transaction not idle after MultipleQueryReader operation");
   }
 }

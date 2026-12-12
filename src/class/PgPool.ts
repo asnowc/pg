@@ -209,7 +209,7 @@ export class PgPool
     queryable: SqlStatements,
     options?: MultipleQueryOptions,
   ): IMultipleQueryReader<T> {
-    return new MultipleQueryReader<T>(this.#getSession, queryable, options);
+    return new MultipleQueryReader<T>(this.#getSession, this.#onRelease, queryable, options);
   }
 }
 export type PoopQueryOptions = QueryOptions & {

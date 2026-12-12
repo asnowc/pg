@@ -3,9 +3,9 @@ import { BufferEncoder, encodeFrameHeaderInto } from "./common.ts";
 import { FrontendMessageCode } from "../const.ts";
 
 export class QueryMessageEncoder implements BufferEncoder {
-  constructor(bodyEncoder: BufferEncoder, bodyLength: number) {
+  constructor(bodyEncoder: BufferEncoder, statementLength: number) {
     this.encoder = bodyEncoder;
-    this.bodyLength = bodyLength;
+    this.bodyLength = statementLength + 1;
   }
   private encoder?: BufferEncoder;
   private bodyLength?: number;

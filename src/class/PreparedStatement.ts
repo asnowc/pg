@@ -74,6 +74,7 @@ export interface TypedSqlStatement<T = unknown> {
    */
   readonly getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder;
 }
+
 const textDecoder = new TextDecoder();
 
 /**
