@@ -1,23 +1,24 @@
 import { ReceiverType } from "./QueryTask.ts";
 import { ReadableBuffer } from "@/internal/ReadBuffer.ts";
-import { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
+import { PgColumnDataDecoder, PgDataTypeDecoderMap } from "@/interface/pg_data_decoder.ts";
 import { skipData } from "../parsers/common.ts";
 import { FieldInfo, QueryResult } from "@/interface/Query.ts";
 import { decodeUTF16String } from "@/internal/string.ts";
 import { DecodeRowDescriptionResult, RowDescriptionDecoder } from "./RowDescriptionDecoder.ts";
 import { DataRowDecoder } from "./DataRowDecoder.ts";
-import { PgSessionRecoverableError } from "@/internal/error.ts";
+import { NoDecoderError, PgSessionRecoverableError } from "@/internal/error.ts";
+import { getPgDataDecoder } from "@/sql.ts";
 
 export interface QueryPortalOptions {
   onNotice?: (info: { notice: string }) => void;
   /** 如果不指定，则使用默认的列数据解码器。 */
-  getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
+  decoder?: PgDataTypeDecoderMap | ((field: FieldInfo) => PgColumnDataDecoder);
 }
 export type PortalSuccessResult = number | null;
 export type PortalResult = number | null | Error;
 
 export class QueryPortal<D = unknown> {
-  private getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
+  private decoder?: PgDataTypeDecoderMap | ((field: FieldInfo) => PgColumnDataDecoder);
   readonly portalName?: string;
   parseCompleted: boolean = false;
   bindCompleted: boolean = false;
@@ -43,7 +44,7 @@ export class QueryPortal<D = unknown> {
     options: QueryPortalOptions,
   ) {
     this.onNotice = options.onNotice;
-    this.getResultDecoder = options.getResultDecoder;
+    this.decoder = options.decoder;
   }
   setListener(
     onComplete?: (result: PortalSuccessResult) => void,
@@ -59,7 +60,7 @@ export class QueryPortal<D = unknown> {
     this.notices = [];
   }
   skipDecodeRow() {
-    this.getResultDecoder = undefined;
+    this.decoder = undefined;
     this.dataRowDecoder = undefined;
   }
 
@@ -86,9 +87,16 @@ export class QueryPortal<D = unknown> {
     const fields = this.rowDescriptionDecoder.next(reader);
     if (!fields) return;
     this.fields = fields;
-    const statement = this.getResultDecoder;
-    if (!statement) return;
-    const decoders: PgColumnDataDecoder[] = fields.map((item) => statement(item));
+    const decoder = this.decoder;
+    if (!decoder) return;
+    let decoders: PgColumnDataDecoder[];
+    if (typeof decoder === "function") decoders = fields.map((item) => decoder(item));
+    else
+      decoders = fields.map((item): PgColumnDataDecoder => {
+        const columnDecoder = getPgDataDecoder(decoder, item.typeOID);
+        if (!columnDecoder) throw new NoDecoderError(item.typeOID, item.name, item.index);
+        return columnDecoder;
+      });
     this.dataRowDecoder = new DataRowDecoder(decoders, fields);
   }
 

@@ -1,4 +1,4 @@
-import type { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
+import type { PgColumnDataDecoder, PgDataTypeDecoderMap } from "@/interface/pg_data_decoder.ts";
 import type { FieldInfo, SqlStatements } from "@/interface/Query.ts";
 import type { PreparedStatement } from "./PreparedStatement.ts";
 
@@ -11,7 +11,7 @@ export interface QueryableStatement<T = unknown> {
   readonly preparedStatement: PreparedStatement;
   __infer?(value: T): void;
   /** 为每个需要解码的结果列提供解码器。 */
-  readonly getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder;
+  readonly decoder: PgDataTypeDecoderMap | ((field: FieldInfo) => PgColumnDataDecoder);
 }
 
 /**
@@ -24,5 +24,5 @@ export type QueryableStatements = {
   /**
    * 为每个结果集里需要解码的列提供解码器。
    */
-  readonly getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder;
+  readonly decoder: PgDataTypeDecoderMap | ((field: FieldInfo) => PgColumnDataDecoder);
 };

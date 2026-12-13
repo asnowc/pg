@@ -210,7 +210,7 @@ test("动态长度列解码器边读边解码且不越过列边界", () => {
 
 test("Temporal.PlainDate 参数编码为 PostgreSQL epoch 天数", () => {
   const value = Temporal.PlainDate.from("2000-01-02");
-  const dataEncoder = getJsDataEncoder(encoderV1, value);
+  const dataEncoder = getJsDataEncoder(encoderV1, value)!;
   expect(dataEncoder.oid).toBe(PgOid.DATE);
   const output = encode(dataEncoder, value);
   expect(new DataView(output.buffer).getInt32(0)).toBe(1);
@@ -218,7 +218,7 @@ test("Temporal.PlainDate 参数编码为 PostgreSQL epoch 天数", () => {
 
 test("Temporal.PlainTime 参数编码为午夜后的微秒数", () => {
   const value = Temporal.PlainTime.from("03:04:05.6789");
-  const dataEncoder = getJsDataEncoder(encoderV1, value);
+  const dataEncoder = getJsDataEncoder(encoderV1, value)!;
   expect(dataEncoder.oid).toBe(PgOid.TIME);
   const output = encode(dataEncoder, value);
   expect(new DataView(output.buffer).getBigInt64(0)).toBe(11_045_678_900n);
@@ -226,7 +226,7 @@ test("Temporal.PlainTime 参数编码为午夜后的微秒数", () => {
 
 test("Temporal.PlainDateTime 参数编码为 PostgreSQL epoch 微秒", () => {
   const value = Temporal.PlainDateTime.from("2000-01-02T00:00:00");
-  const dataEncoder = getJsDataEncoder(encoderV1, value);
+  const dataEncoder = getJsDataEncoder(encoderV1, value)!;
   expect(dataEncoder.oid).toBe(PgOid.TIMESTAMP);
   const output = encode(dataEncoder, value);
   expect(new DataView(output.buffer).getBigInt64(0)).toBe(86_400_000_000n);
@@ -234,7 +234,7 @@ test("Temporal.PlainDateTime 参数编码为 PostgreSQL epoch 微秒", () => {
 
 test("Temporal.Instant 参数编码为 PostgreSQL epoch 微秒", () => {
   const value = Temporal.Instant.from("2000-01-02T00:00:00Z");
-  const dataEncoder = getJsDataEncoder(encoderV1, value);
+  const dataEncoder = getJsDataEncoder(encoderV1, value)!;
   expect(dataEncoder.oid).toBe(PgOid.TIMESTAMPTZ);
   const output = encode(dataEncoder, value);
   expect(new DataView(output.buffer).getBigInt64(0)).toBe(86_400_000_000n);

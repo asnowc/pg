@@ -1,7 +1,6 @@
 import type { QueryableStatement, QueryableStatements } from "@/class/Queryable.ts";
 import type { MultipleQueryReader, MultipleQueryInfoReader, QueryReader, QueryInfoReader } from "./QueryReader.ts";
-import type { FieldInfo, SqlStatement, SqlStatements } from "./Common.ts";
-import type { PgColumnDataDecoder } from "../pg_data_decoder.ts";
+import type { SqlStatement, SqlStatements } from "./Common.ts";
 
 /**
  * 查询选项。

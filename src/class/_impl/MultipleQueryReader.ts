@@ -24,7 +24,7 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
       this.#portal = new MultipleStatementPortal(queryable, options);
     } else {
       this.#portal = new MultipleStatementPortal(queryable.statements, {
-        getResultDecoder: queryable.getResultDecoder,
+        decoder: queryable.decoder,
         onNotice: options?.onNotice,
       });
     }

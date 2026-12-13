@@ -17,7 +17,7 @@ export class StatementPortal<T = unknown> extends QueryPortal<T> {
       preparedStatement = new PreparedStatement(statement);
     } else if (isQueryableStatement(statement)) {
       preparedStatement = statement.preparedStatement;
-      options = { ...options, getResultDecoder: statement.getResultDecoder };
+      options = { ...options, decoder: statement.decoder };
     } else {
       preparedStatement = statement;
     }
@@ -50,9 +50,9 @@ export class MultipleStatementPortal extends QueryPortal {
 
 export function isQueryableStatement(item: object): item is QueryableStatement {
   return (
-    "preparedStatement" in item &&
+    ("preparedStatement" satisfies keyof QueryableStatement) in item &&
     item.preparedStatement instanceof PreparedStatement &&
-    "getResultDecoder" in item &&
-    typeof item.getResultDecoder === "function"
+    ("decoder" satisfies keyof QueryableStatement) in item &&
+    typeof item.decoder === "function"
   );
 }

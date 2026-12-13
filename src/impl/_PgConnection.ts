@@ -51,7 +51,7 @@ export class PgConnection extends DbQuery implements DbConnection, DbQueryBase {
 
   async #multiple(sql: string): Promise<MultipleQueryResult> {
     const allResults = await this.#connection
-      .queryMultiple({ statements: sql, getResultDecoder: getLegacyResultDecoder })
+      .queryMultiple({ statements: sql, decoder: LEGACY_DECODER_MAP })
       .allResults();
     return allResults.map((res) => ({
       rowCount: res.rowCount ?? 0,
@@ -59,12 +59,7 @@ export class PgConnection extends DbQuery implements DbConnection, DbQueryBase {
     }));
   }
 }
-
-export function getLegacyResultDecoder(field: FieldInfo) {
-  const decoder = PG_DATA_DECODER_V1.get(field.typeOID);
-  if (!decoder) throw new NoDecoderError(field.typeOID, field.name, field.index);
-  return typeof decoder === "function" ? decoder() : decoder;
-}
+export const LEGACY_DECODER_MAP = PG_DATA_DECODER_V1;
 
 function genSql(input: QueryInput | MultipleQueryInput): string {
   if (typeof input === "function") {

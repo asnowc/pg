@@ -12,7 +12,7 @@ import type {
 } from "#abstract";
 import { createPgClient } from "./_pg_client.ts";
 import { ResourcePool } from "@/internal/ResourcePool.ts";
-import { getLegacyResultDecoder, PgConnection as LegacyPgConnection } from "./_PgConnection.ts";
+import { LEGACY_DECODER_MAP, PgConnection as LegacyPgConnection } from "./_PgConnection.ts";
 import { parserDbConnectUrl } from "./connect.ts";
 import type { DbConnectOption } from "./connect.ts";
 import type { TransactionMode } from "@/interface/Query.ts";
@@ -103,7 +103,7 @@ export class PgDbQueryPool extends DbQueryPool implements AsyncDisposable {
   ): Promise<DbCursor<T>> {
     const preparedStatement = new PreparedStatement(sqlLikeToString(sql));
     const conn = await this.#pool.get();
-    const cursor = conn.open<T>({ preparedStatement, getResultDecoder: getLegacyResultDecoder });
+    const cursor = conn.open<T>({ preparedStatement, decoder: LEGACY_DECODER_MAP });
     const poolConn = createDbPoolConnection(
       new LegacyPgConnection(conn),
       () => this.#pool.release(conn),

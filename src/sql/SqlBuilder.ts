@@ -66,7 +66,7 @@ export function createSqlBuilder(
   sqlBuilder.multiple = (value: string): QueryableStatements => {
     return {
       statements: value,
-      getResultDecoder: (field) => {
+      decoder: (field) => {
         const decode = getPgDataDecoder(decoderMap, field.typeOID);
         if (!decode) throw new NoDecoderError(field.typeOID, field.name, field.index);
         return decode;

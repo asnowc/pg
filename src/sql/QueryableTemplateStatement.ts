@@ -66,7 +66,7 @@ export class QueryableTemplateStatement<T = unknown> implements QueryableStateme
     }
     return this.#sql;
   }
-  getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder = (field) => {
+  decoder: (field: FieldInfo) => PgColumnDataDecoder = (field) => {
     const decoder = getPgDataDecoder(this.#decoderMap, field.typeOID);
     if (!decoder) throw new NoDecoderError(field.typeOID, field.name, field.index);
     return decoder;

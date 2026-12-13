@@ -12,7 +12,7 @@ function createWriter(buffer: Uint8Array, offset = 0, end = buffer.byteLength): 
   };
 }
 function createEncoder(value: unknown) {
-  const dataEncoder = getJsDataEncoder(JS_DATA_ENCODER_V1, value);
+  const dataEncoder = getJsDataEncoder(JS_DATA_ENCODER_V1, value)!;
   const oid = dataEncoder.oid;
   let byteLength: number;
   let encodeInto: (writer: WritableBuffer) => boolean | void;
