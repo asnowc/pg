@@ -25,6 +25,8 @@ export interface UserBenchConfig {
   /** 采样间隔，单位毫秒 */
   intervalSample: number;
   benchDataDir?: string;
+  /** 命令行启动系列子进程时，追加在默认运行时参数之后、入口文件之前的参数。 */
+  runtimeArgs?: string[];
   /** 运行结束后生成 SVG 报告时使用的显示选项，例如 `{ preset: "compact" }`。 */
   report?: SvgReportOptions;
 }

@@ -6,5 +6,9 @@ export default defineConfig({
   },
   test: {
     setupFiles: ["./test/asserts/session.ts"],
+    coverage: {
+      include: ["src/**/*.ts"],
+      exclude: ["src/interface/**"],
+    },
   },
 });

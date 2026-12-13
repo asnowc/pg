@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { GetBenchItem, runUserBench, UserBenchConfig } from "../deps/bench.ts";
 import { getReportDirectory, QueryName } from "../utils/common.ts";
 import { Library, loadLibrary } from "../utils/resource-runner.ts";
@@ -13,6 +14,7 @@ export const BENCH_CONFIG: UserBenchConfig = {
   intervalSample: 500,
   warmupDuration: 100,
   benchDataDir: RESULT_DIR,
+  runtimeArgs: ["-A", "-c", fileURLToPath(new URL("../../deno.json", import.meta.url))],
 };
 
 export const SERIES: Library[] = ["@asla/pg", "@asla/pg-node", "postgres", "pg", "fake2", "slonik", "pg-promise"];

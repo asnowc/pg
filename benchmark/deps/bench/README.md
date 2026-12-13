@@ -57,6 +57,8 @@ if (import.meta.main) {
 - `close` 在系列结束后调用，负责释放连接、连接池等资源；测量失败时也会调用。
 - `META` 会记录到清单并传给 `getBenchItem`，用于描述影响结果的业务参数。
 - `runUserBench` 在当前进程中依次运行所有系列；需要隔离 JIT、GC 与资源占用时使用命令行，每个系列运行在独立子进程中。
+- `BENCH_CONFIG.runtimeArgs` 可为每个系列的子进程追加运行时参数，例如 Deno 的 `["--config", "/path/to/deno.json"]`。
+  每个数组元素都是一个独立参数，放在默认运行时参数之后、入口文件之前；直接调用 `runUserBench` 时不生效。
 - 同进程运行（`runUserBench`）且运行时暴露了 gc（Deno：`--v8-flags=--expose-gc`；Node：`--expose-gc`）时，
   每个系列在初始化之后、测量之前执行一次 gc；未暴露时不执行。命令行的每个系列在新进程中运行，无需手动 gc。
   运行日志的头部会显示 gc 策略，是否执行了 gc 也会记录到结果清单与报告的环境信息。

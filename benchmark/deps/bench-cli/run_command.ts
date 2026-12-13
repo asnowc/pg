@@ -40,7 +40,8 @@ export async function runCommand(file: string, options: RunOptions): Promise<boo
     meta,
     gc: "isolated",
     runItem: async (name) => {
-      await spawnBenchItem({ file: fileUrl, series: name, config, meta });
+      const { runtimeArgs, ...rest } = config;
+      await spawnBenchItem({ file: fileUrl, series: name, config: rest, meta }, runtimeArgs);
       return (await collector.getBenchResult(name)).result;
     },
   });
@@ -118,8 +119,9 @@ const isDeno = typeof (globalThis as { Deno?: unknown }).Deno !== "undefined";
  * 启动 run_in_process.ts 子进程执行单个系列；子进程输出直接继承到当前终端。
  * 每个系列都在新进程中运行，不需要手动 gc。
  */
-export function spawnBenchItem(task: ChildTask): Promise<void> {
-  const args = isDeno ? ["run", "-A", CHILD_ENTRY] : [...process.execArgv, CHILD_ENTRY];
+export function spawnBenchItem(task: ChildTask, runtimeArgs: string[] = []): Promise<void> {
+  const defaultArgs = isDeno ? ["run"] : process.execArgv;
+  const args = [...defaultArgs, ...runtimeArgs, CHILD_ENTRY];
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, args, {
       stdio: "inherit",
