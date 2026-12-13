@@ -1,8 +1,8 @@
 import type { QueryResultInfo, QueryReader as IQueryReader, QueryResult } from "@/interface/Query.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
-import { PgSession, StatementPortal, isTypedSqlStatement, PortalSuccessResult } from "@/protocol.ts";
+import { PgSession, StatementPortal, isQueryableStatement, PortalSuccessResult } from "@/protocol.ts";
 import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
-import { TypedSqlStatement } from "../PreparedStatement.ts";
+import type { QueryableStatement } from "../Queryable.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
 
@@ -11,13 +11,13 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
   constructor(
     getSession: GetPgSession,
     onRelease: (session: PgSession) => void,
-    queryable: SqlStatement | TypedSqlStatement,
+    queryable: SqlStatement | QueryableStatement,
     options?: QueryOptions,
   ) {
     this.#portal = new StatementPortal(queryable, options);
     this.#getSession = getSession;
     this.#onRelease = onRelease;
-    if (typeof queryable !== "object" || !isTypedSqlStatement(queryable)) {
+    if (typeof queryable !== "object" || !isQueryableStatement(queryable)) {
       this.results = this.#noDecoder;
       this.firstRow = this.#noDecoder;
     }
@@ -36,7 +36,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     });
   }
   #noDecoder() {
-    return Promise.reject(new Error("this method requires TypedSqlStatement"));
+    return Promise.reject(new Error("this method requires QueryableStatement"));
   }
   async rowCount(): Promise<number> {
     const result = await this.info();
@@ -86,8 +86,8 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     }
     return map;
   }
-  then(onfulfilled?: () => void, onrejected?: (reason: unknown) => void): Promise<void> {
-    return this.info().then(() => onfulfilled?.(), onrejected);
+  async execute(): Promise<void> {
+    await this.info();
   }
 
   async *[Symbol.asyncIterator](): AsyncGenerator<T, QueryResultInfo, void> {

@@ -1,6 +1,4 @@
 import type { JsDataEncodeDefined } from "@/interface/js_data_encoder.ts";
-import type { PgColumnDataDecoder } from "@/interface/pg_data_decoder.ts";
-import type { FieldInfo } from "@/interface/Query.ts";
 import { calcCStringByteLength } from "@/internal/string.ts";
 import { NullByteError } from "@/internal/error.ts";
 
@@ -61,20 +59,6 @@ export class PreparedStatement {
     return textDecoder.decode(sqlStatement);
   }
 }
-/**
- * 保存 SQL 参数和结果列解码器，并携带结果行类型。
- * @public
- * @since 0.3.0
- */
-export interface TypedSqlStatement<T = unknown> {
-  readonly preparedStatement: PreparedStatement;
-  __infer?(value: T): void;
-  /**
-   * 每个结果列调用一次；省略时跳过解码。
-   */
-  readonly getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder;
-}
-
 const textDecoder = new TextDecoder();
 
 /**

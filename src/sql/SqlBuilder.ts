@@ -1,6 +1,9 @@
 import type { JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
-import { createTypedTemplateSqlStatement, TypedTemplateSqlStatement } from "./TypedTemplateSqlStatement.ts";
+import { createQueryableTemplateStatement, QueryableTemplateStatement } from "./QueryableTemplateStatement.ts";
 import { PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
+import { QueryableStatements } from "@/class.ts";
+import { NoDecoderError } from "@/internal/error.ts";
+import { getPgDataDecoder } from "./pg_data_decoder.ts";
 
 /**
  * @example
@@ -15,9 +18,10 @@ import { PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
  * @since 0.2.5
  */
 export interface SqlGenerator extends SqlGeneratorPrototype {
-  <T = unknown>(chunks: TemplateStringsArray, ...args: unknown[]): TypedTemplateSqlStatement<T>;
+  <T = unknown>(chunks: TemplateStringsArray, ...args: unknown[]): QueryableTemplateStatement<T>;
   raw(value: string): String;
-  create<T = unknown>(value: string): TypedTemplateSqlStatement<T>;
+  create<T = unknown>(value: string): QueryableTemplateStatement<T>;
+  multiple(value: string): QueryableStatements;
 }
 /**
  * @since 0.2.5
@@ -54,11 +58,21 @@ export function createSqlBuilder(
   if (!(decoderMap instanceof Map)) {
     throw new TypeError("No decoder map provided");
   }
-  function sqlBuilder<T = unknown>(chunks: TemplateStringsArray, ...args: unknown[]): TypedTemplateSqlStatement<T> {
-    return createTypedTemplateSqlStatement<T>(chunks, args, encoderMap, decoderMap);
+  function sqlBuilder<T = unknown>(chunks: TemplateStringsArray, ...args: unknown[]): QueryableTemplateStatement<T> {
+    return createQueryableTemplateStatement<T>(chunks, args, encoderMap, decoderMap);
   }
   sqlBuilder.raw = sqlGeneratorPrototype.raw;
-  sqlBuilder.create = (value: string) => createTypedTemplateSqlStatement([value], [], encoderMap, decoderMap);
+  sqlBuilder.create = (value: string) => createQueryableTemplateStatement([value], [], encoderMap, decoderMap);
+  sqlBuilder.multiple = (value: string): QueryableStatements => {
+    return {
+      statements: value,
+      getResultDecoder: (field) => {
+        const decode = getPgDataDecoder(decoderMap, field.typeOID);
+        if (!decode) throw new NoDecoderError(field.typeOID, field.name, field.index);
+        return decode;
+      },
+    };
+  };
   return sqlBuilder;
 }
 const sqlGeneratorPrototype: SqlGeneratorPrototype = {
@@ -66,4 +80,4 @@ const sqlGeneratorPrototype: SqlGeneratorPrototype = {
     return new String(value);
   },
 };
-export { TypedTemplateSqlStatement };
+export { QueryableTemplateStatement };

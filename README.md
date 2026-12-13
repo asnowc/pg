@@ -138,7 +138,7 @@ await using pool = new PgPool({
 
 const rows = await pool.query("SELECT 1 AS value").rows();
 using connection = await pool.borrow();
-await connection.query("SELECT 2 AS value");
+await connection.query("SELECT 2 AS value").execute();
 ```
 
 `maxPipeline` 限制每条连接同时承载的池级查询请求数，默认 `1`，也可设为 `Infinity` 表示不限制。
@@ -151,17 +151,22 @@ await connection.query("SELECT 2 AS value");
 
 ### 简单查询
 
-`simpleQuery()` 使用 PostgreSQL 简单查询协议，适合执行多条 SQL，也可以接收 SQL
-字节流。它返回一个异步可迭代对象，每次迭代对应一个结果：
+`queryMultiple()` 使用 PostgreSQL 简单查询协议，可接收 SQL 字符串、UTF-8 字节数组或 `Blob`。只执行、不读取结果时使用
+`execute()`；需要读取结果时传入 SQL 和列解码器，`allResults()` 会按语句顺序返回各个结果集。
 
 协议说明：<https://www.postgresql.org/docs/current/protocol-flow.html#PROTOCOL-FLOW-SIMPLE-QUERY>
 
 ```ts
-for await (
-  const result of conn.simpleQuery(
-    "SELECT 1::int AS value; SELECT 'second' AS value",
-  )
-) {
+import { createSqlBuilder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1 } from "@asla/pg";
+
+const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
+const results = await conn
+  .queryMultiple({
+    statements: "SELECT 1::int AS value; SELECT 'second' AS value",
+    getResultDecoder: sql`SELECT 1`.getResultDecoder,
+  })
+  .allResults();
+for (const result of results) {
   console.log(result.rows, result.rowCount, result.fields);
 }
 ```
@@ -357,19 +362,17 @@ const points = await conn
 
 ### 执行 SQL 文件
 
-SQL 文件可以使用 `Deno.readTextFile()` 或 Node.js 文件 API 读取，再通过 `simpleQuery()` 执行：
+SQL 文件可以使用 `Deno.readTextFile()` 或 Node.js 文件 API 读取，再通过 `queryMultiple().execute()` 执行：
 
 ```ts
 const migration = await Deno.readTextFile("./migrations/init.sql");
-for await (const result of conn.simpleQuery(migration)) {
-  console.log(`affected rows: ${result.rowCount}`);
-}
+await conn.queryMultiple(migration).execute();
 ```
 
 ### 管理测试或临时数据库
 
-测试数据库的创建、删除和生命周期由应用程序或测试框架负责。连接当前数据库后，可以通过 `conn.query()` 或
-`conn.simpleQuery()` 执行相应的 PostgreSQL 管理语句；执行数据库级操作时请使用具备对应权限的管理连接。
+测试数据库的创建、删除和生命周期由应用程序或测试框架负责。连接当前数据库后，可以通过 `conn.query(sql).execute()` 或
+`conn.queryMultiple(sql).execute()` 执行相应的 PostgreSQL 管理语句；执行数据库级操作时请使用具备对应权限的管理连接。
 
 ### 参考
 

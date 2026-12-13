@@ -1,4 +1,4 @@
-import { TypedSqlStatement } from "@/class.ts";
+import type { QueryableStatement } from "@/class/Queryable.ts";
 import type { SqlStatement } from "./Common.ts";
 import { QueryOptions } from "./Query.ts";
 
@@ -10,8 +10,8 @@ export type CopyToOptions = QueryOptions;
 
 /** @public */
 export type CopyQueryOperation = {
-  copyFrom(queryable: SqlStatement | TypedSqlStatement, options?: CopyFromOptions): CopyFromHandle;
-  copyTo(queryable: SqlStatement | TypedSqlStatement, options?: CopyToOptions): ReadableStream<Uint8Array>;
+  copyFrom(queryable: SqlStatement | QueryableStatement, options?: CopyFromOptions): CopyFromHandle;
+  copyTo(queryable: SqlStatement | QueryableStatement, options?: CopyToOptions): ReadableStream<Uint8Array>;
 };
 
 /** @public */

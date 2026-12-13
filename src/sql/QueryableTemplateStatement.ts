@@ -1,33 +1,35 @@
-import { TypedSqlStatement, PreparedStatement } from "@/class.ts";
+import { PreparedStatement } from "@/class/PreparedStatement.ts";
+import type { QueryableStatement } from "@/class/Queryable.ts";
 import { JsDataEncodeDefined, JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
 import { getJsDataEncoder } from "./js_data_encoder.ts";
 import { PgColumnDataDecoder, PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
 import { NoDecoderError } from "@/internal/error.ts";
-import { FieldInfo } from "@/mod.ts";
+import { FieldInfo } from "@/interface/Query.ts";
+import { getPgDataDecoder } from "./pg_data_decoder.ts";
 
-export let createTypedTemplateSqlStatement: <T>(
+export let createQueryableTemplateStatement: <T>(
   chunks: readonly string[],
   args: unknown[],
   encoderMap: JSDataEncoderMap,
   decoder: ReadonlyMap<number, PgColumnDecoder<unknown>>,
-) => TypedTemplateSqlStatement<T>;
+) => QueryableTemplateStatement<T>;
 
 /**
  * SQL 模板语句；普通参数单独绑定，raw 片段直接嵌入 SQL。
  * @public
  * @since 0.3.0
  */
-export class TypedTemplateSqlStatement<T = unknown> implements TypedSqlStatement<T> {
-  static #createTypedTemplateSqlStatement<T>(
+export class QueryableTemplateStatement<T = unknown> implements QueryableStatement<T> {
+  static #createQueryableTemplateStatement<T>(
     chunks: ReadonlyArray<string>,
     args: unknown[],
     encoderMap: JSDataEncoderMap,
     decoderMap: ReadonlyMap<number, PgColumnDecoder<unknown>>,
   ) {
-    return new TypedTemplateSqlStatement<T>(chunks, args, encoderMap, decoderMap);
+    return new QueryableTemplateStatement<T>(chunks, args, encoderMap, decoderMap);
   }
   static {
-    createTypedTemplateSqlStatement = this.#createTypedTemplateSqlStatement;
+    createQueryableTemplateStatement = this.#createQueryableTemplateStatement;
   }
   private constructor(
     chunks: ReadonlyArray<string>,
@@ -38,17 +40,10 @@ export class TypedTemplateSqlStatement<T = unknown> implements TypedSqlStatement
     const init = initTemplateStringsArray(chunks, args);
     this.preparedStatement = new PreparedStatement(init.chunks, {
       args: init.args,
-      argsEncoders: init.args.map((arg) => (arg === null ? nullEncoder : getJsDataEncoder(encoderMap, arg))),
+      argsEncoders: init.args.map((arg) => getJsDataEncoderOrThrow(encoderMap, arg)),
     });
     this.#chunks = init.chunks;
     this.#decoderMap = decoderMap;
-
-    this.getResultDecoder = (field) => {
-      const decoder = this.#decoderMap.get(field.typeOID);
-      if (!decoder) throw new NoDecoderError(field.typeOID, field.name, field.index);
-      if (typeof decoder === "function") return decoder();
-      return decoder;
-    };
   }
   preparedStatement: PreparedStatement;
   __infer?(value: T): void;
@@ -72,9 +67,8 @@ export class TypedTemplateSqlStatement<T = unknown> implements TypedSqlStatement
     return this.#sql;
   }
   getResultDecoder: (field: FieldInfo) => PgColumnDataDecoder = (field) => {
-    const decoder = this.#decoderMap.get(field.typeOID);
+    const decoder = getPgDataDecoder(this.#decoderMap, field.typeOID);
     if (!decoder) throw new NoDecoderError(field.typeOID, field.name, field.index);
-    if (typeof decoder === "function") return decoder();
     return decoder;
   };
   toString(): string {
@@ -121,4 +115,12 @@ function initTemplateStringsArray(
     }
   }
   return { chunks: newChunks, args: newArgs };
+}
+function getJsDataEncoderOrThrow<T>(map: JSDataEncoderMap, data: T): JsDataEncodeDefined<T> {
+  if (data === null) return nullEncoder;
+  const encoder = getJsDataEncoder(map, data);
+  if (encoder) return encoder;
+  const type = typeof data;
+  const dataType = type === "object" && data ? (data as {}).constructor.name : type;
+  throw new TypeError(`No PostgreSQL encoder for ${dataType}`);
 }

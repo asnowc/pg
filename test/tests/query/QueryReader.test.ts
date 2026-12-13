@@ -1,39 +1,28 @@
-import { expect, expectTypeOf, vi } from "vitest";
+import { expect, expectTypeOf } from "vitest";
 import { sql, test } from "@test/fixtures/db_connect.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
-import { PgDatabaseError, QueryReader } from "@asla/pg";
+import { PgDatabaseError, type QueryReader } from "@asla/pg";
 import { getRejectError } from "@test/utils/error.ts";
 
-test("then() 查询成功时调用 resolve", async ({ conn }) => {
-  const resolve = vi.fn();
-  const reject = vi.fn();
-  await expect(conn.query(`SELECT 1`).then(resolve, reject)).resolves.toBeUndefined();
-  expect(resolve).toHaveBeenCalledOnce();
-  expect(reject).not.toHaveBeenCalled();
+test("execute() 查询成功时不返回结果", async ({ conn }) => {
+  await expect(conn.query("SELECT 1").execute()).resolves.toBeUndefined();
 });
-test("then() 查询失败时调用 reject", async ({ conn }) => {
-  const resolve = vi.fn();
-  const reject = vi.fn();
-  await expect(conn.query(`SELECT 1/0`).then(resolve, reject)).resolves.toBeUndefined();
-  expect(resolve).not.toHaveBeenCalled();
-  expect(reject).toHaveBeenCalledOnce();
+test("execute() 查询失败时拒绝 Promise，连接仍可用", async ({ conn }) => {
+  await expect(conn.query("SELECT 1/0").execute()).rejects.toThrow(PgDatabaseError);
   await expect(conn.query("SELECT 1").rowCount(), "query 识别后可以继续查询").resolves.toBe(1);
 });
-test("parse 失败后仍能继续调用 reject", async ({ conn }) => {
-  await expect(conn.query(`SE`).then()).rejects.toThrow(PgDatabaseError);
+test("execute() 语句解析失败后连接仍可用", async ({ conn }) => {
+  await expect(conn.query(`SE`).execute()).rejects.toThrow(PgDatabaseError);
   await expect(conn.query("SELECT 1").rowCount(), "query 识别后可以继续查询").resolves.toBe(1);
 });
-test("可直接 await ", async ({ conn }) => {
-  await conn.query(`CREATE TEMP TABLE t(t1 VARCHAR)`);
+test("execute() 可以执行不返回行的语句", async ({ conn }) => {
+  await conn.query(`CREATE TEMP TABLE t(t1 VARCHAR)`).execute();
   await expect(conn.query(`INSERT INTO t (t1) VALUES ('test')`).rowCount()).resolves.toBe(1);
-  try {
-    await conn.query(`SELECT 1/0`);
-    expect.fail("Expected query to throw");
-  } catch (error) {}
 });
 
 test("rows() 返回所有行", async ({ conn }) => {
-  const result = await conn.query<{ value: number }>(sql`SELECT 3 AS value`).rows();
+  const statement = sql<{ value: number }>`SELECT 3 AS value`;
+  const result = await conn.query(statement).rows();
   expect(result).toEqual([{ value: 3 }]);
   expectTypeOf(result).toEqualTypeOf<Array<{ value: number }>>();
   await expect(conn.query(sql`SELECT 1 AS value WHERE false`).rows()).resolves.toEqual([]);
@@ -120,14 +109,14 @@ test("执行孤立的流水线查询", async ({ conn }) => {
 });
 
 test("查询错误时，应抛出 DatabaseError", async ({ conn }) => {
-  const error = await getRejectError(conn.query("SELECT 1/0").then());
+  const error = await getRejectError(conn.query("SELECT 1/0").execute());
   expect(error, "应为 PgDatabaseError 实例").toBeInstanceOf(PgDatabaseError);
   expect(error).stackIncludeFile(import.meta.filename);
 });
 
-test("非 TypedSqlStatement 不支持 results 和 firstRow", async ({ conn }) => {
+test("非 QueryableStatement 不支持 results 和 firstRow", async ({ conn }) => {
   const reader = conn.query("SELECT 1 AS value") as QueryReader<any>;
 
-  await expect(reader.results()).rejects.toThrow("this method requires TypedSqlStatement");
-  await expect(reader.firstRow()).rejects.toThrow("this method requires TypedSqlStatement");
+  await expect(reader.results()).rejects.toThrow("this method requires QueryableStatement");
+  await expect(reader.firstRow()).rejects.toThrow("this method requires QueryableStatement");
 });

@@ -4,21 +4,29 @@ import { inet, macaddr } from "./_decoder/network.ts";
 import { int64, boolean, float32, float64, numeric, int32, uInt64, uInt32 } from "./_decoder/numeric.ts";
 import { date, time, timestamp, timestamptz, timetz } from "./_decoder/datetime.ts";
 import { bitText, bytea, char, text, uuid } from "./_decoder/text.ts";
-import type { PgColumnDataDecoder, PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
+import type { PgColumnDataDecoder, PgColumnDecoder, PgDataTypeDecoderMap } from "@/interface/pg_data_decoder.ts";
 const voidDecoder: PgColumnDataDecoder<undefined> = {
   decodeText: (value: string) => undefined,
   decodeBinary: () => undefined,
 };
+
+/** @public */
+export function getPgDataDecoder<T>(map: PgDataTypeDecoderMap, oid: number): PgColumnDataDecoder<T> | undefined {
+  const encoder: PgColumnDecoder<any> | undefined = map.get(oid);
+  if (!encoder) return undefined;
+  return typeof encoder === "function" ? encoder() : encoder;
+}
+
 /**
  * 默认列解码器映射；函数条目需为每列调用一次，以隔离分段解码状态。
  * date、timestamp 和 timestamptz 的无穷值返回数字 Infinity 或 -Infinity，有限值返回对应的 Temporal 对象。
  * @public
  * @since 0.3.0
  */
-export const PG_DATA_DECODER_V1: ReadonlyMap<number, PgColumnDecoder<unknown>> = createDataDecoderV1();
+export const PG_DATA_DECODER_V1: PgDataTypeDecoderMap = createDataDecoderV1();
 
 /** @__NO_SIDE_EFFECTS__ */
-function createDataDecoderV1(): ReadonlyMap<number, PgColumnDecoder<unknown>> {
+function createDataDecoderV1(): PgDataTypeDecoderMap {
   const map = new Map<number, PgColumnDecoder<unknown>>();
   map.set(PgOid.BOOL, boolean);
   map.set(PgOid.BYTEA, bytea);

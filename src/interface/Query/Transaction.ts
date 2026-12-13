@@ -17,8 +17,8 @@ export interface TransactionQueryOperation {
  *
  * ```ts
  * async function doSomeTransaction(){
- *    await using t = pool.begin()
- *    await t.query("SELECT * FROM user")
+ *    await using t = pool.begin("READ COMMITTED")
+ *    await t.query("SELECT 1").execute()
  *    throw new Error("error")
  * }
  * try{
@@ -30,8 +30,8 @@ export interface TransactionQueryOperation {
  * 下面的写法会造成连接池泄露
  * ```ts
  * async function doSomeTransaction(){
- *    const t = pool.begin()
- *    await t.query("SELECT * FROM user")
+ *    const t = pool.begin("READ COMMITTED")
+ *    await t.query("SELECT 1").execute()
  * }
  * await doSomeTransaction() // 离开作用域后连接不会被回收
  * console.warn("连接未被回收！")

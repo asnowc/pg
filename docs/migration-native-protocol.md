@@ -66,6 +66,13 @@ SSPI 会明确报错。认证完成以首个 `ReadyForQuery` 为准，会话参�
 
 ## 查询行为
 
+只执行 SQL、不读取结果时，使用 `await connection.query(statement).execute()` 或
+`await connection.queryMultiple(statements).execute()`。查询读取器不再是 thenable：直接 `await` 读取器，或者把它放进
+`Promise.all()` / `Promise.allSettled()`，都不会发起查询。并行发起时应传入 `execute()`、`rows()` 等方法返回的 Promise。
+
+单语句的类型现在是 `QueryableStatement`。需要读取简单查询的结果集时，把 SQL 和解码器一起传给
+`queryMultiple({ statements, getResultDecoder })`；解码器不再放在第二个参数里。只传 SQL 时，使用 `execute()`。
+
 参数查询使用 `sql` 模板：
 
 ```ts

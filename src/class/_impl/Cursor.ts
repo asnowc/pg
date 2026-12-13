@@ -3,7 +3,7 @@ import { PgSession } from "@/protocol/PgSession.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError, PgSessionRecoverableError } from "@/internal/error.ts";
 import { StatementPortal } from "@/protocol.ts";
-import { TypedSqlStatement } from "../PreparedStatement.ts";
+import type { QueryableStatement } from "../Queryable.ts";
 import { PgDatabaseError } from "@/error.ts";
 import { ClosingState } from "@/internal/ResultState.ts";
 
@@ -11,7 +11,7 @@ export default class Cursor<T> implements ICursor<T> {
   constructor(
     session: MaybePromise<PgSession>,
     private readonly onRelease: (writer: PgSession) => void,
-    queryable: TypedSqlStatement,
+    queryable: QueryableStatement,
     options: QueryOptions = {},
   ) {
     this.#portal = new StatementPortal(queryable, options);

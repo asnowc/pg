@@ -17,7 +17,7 @@ export type PortalSuccessResult = number | null;
 export type PortalResult = number | null | Error;
 
 export class QueryPortal<D = unknown> {
-  private readonly getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
+  private getResultDecoder?: (field: FieldInfo) => PgColumnDataDecoder;
   readonly portalName?: string;
   parseCompleted: boolean = false;
   bindCompleted: boolean = false;
@@ -59,6 +59,7 @@ export class QueryPortal<D = unknown> {
     this.notices = [];
   }
   skipDecodeRow() {
+    this.getResultDecoder = undefined;
     this.dataRowDecoder = undefined;
   }
 

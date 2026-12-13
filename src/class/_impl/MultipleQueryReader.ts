@@ -1,7 +1,7 @@
 import {
   MultipleQueryReader as IMultipleQueryReader,
   SqlStatements,
-  MultipleQueryOptions,
+  QueryOptions,
   QueryResult,
 } from "@/interface/Query.ts";
 import { processMaybePromise } from "@/internal/AsyncAble.ts";
@@ -9,17 +9,25 @@ import { MultipleStatementPortal, PgSession, PgTransactionStatus } from "@/proto
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { GetPgSession } from "./QueryReader.ts";
 import { PgDatabaseError } from "@/error.ts";
+import { QueryableStatements } from "../Queryable.ts";
 
 export default class MultipleQueryReader<T extends any[] = unknown[]> implements IMultipleQueryReader<T> {
   constructor(
     getSession: GetPgSession,
     onRelease: (session: PgSession) => void,
-    queryable: SqlStatements,
-    options?: MultipleQueryOptions,
+    queryable: QueryableStatements | SqlStatements,
+    options?: QueryOptions,
   ) {
     this.#getSession = getSession;
     this.#onRelease = onRelease;
-    this.#portal = new MultipleStatementPortal(queryable, options);
+    if (typeof queryable === "string" || queryable instanceof Uint8Array) {
+      this.#portal = new MultipleStatementPortal(queryable, options);
+    } else {
+      this.#portal = new MultipleStatementPortal(queryable.statements, {
+        getResultDecoder: queryable.getResultDecoder,
+        onNotice: options?.onNotice,
+      });
+    }
   }
   #portal: MultipleStatementPortal;
   #getSession?: GetPgSession;
@@ -36,13 +44,13 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     const results = await this.allResults();
     return results.map((result) => result.rows) as T;
   }
-  #query(session: PgSession) {
-    return new Promise((resolve, reject) => {
+  #query(session: PgSession): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       session.queryWriter.query(
         this.#portal,
         (status) => {
           if (status === PgTransactionStatus.Idle) {
-            resolve(undefined);
+            resolve();
           } else {
             const error = new TransactionNotIdleError();
             session.destroy(error);
@@ -74,16 +82,13 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     const results = await this.allResults();
     return results[results.length - 1] as QueryResult<T>;
   }
-  then<T>(onfulfilled?: (data: undefined) => T, onrejected?: (reason: unknown) => void): Promise<T>;
-  then(onfulfilled?: (data: undefined) => unknown, onrejected?: (reason: unknown) => void): Promise<unknown> {
-    return this.getSession((session) => {
-      return new Promise<undefined>((resolve, reject) => {
+  async execute(): Promise<void> {
+    await this.getSession((session) => {
+      return new Promise<void>((resolve, reject) => {
         this.#portal.skipDecodeRow();
         this.#portal.setListener(undefined, reject);
-        this.#query(session).then(() => resolve(undefined), reject);
-      })
-        .catch(rewriteError)
-        .then(onfulfilled, onrejected);
+        this.#query(session).then(resolve, reject);
+      }).catch(rewriteError);
     });
   }
 }

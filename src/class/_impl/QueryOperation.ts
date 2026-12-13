@@ -1,6 +1,7 @@
 import type {
   Cursor as ICursor,
   CursorQueryOperation,
+  MultipleQueryInfoReader,
   MultipleQueryOperation,
   MultipleQueryReader as IMultipleQueryReader,
   QueryOptions,
@@ -13,7 +14,7 @@ import type {
   TransactionMode,
   TransactionQueryOperation,
 } from "@/interface/Query.ts";
-import { TypedSqlStatement } from "@/class/PreparedStatement.ts";
+import type { QueryableStatement, QueryableStatements } from "../Queryable.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import Transaction from "./Transaction.ts";
 import Cursor from "./Cursor.ts";
@@ -37,21 +38,26 @@ export class QueryOperation
   #getSession: () => MaybePromise<PgSession>;
   #release: (session: PgSession) => void;
 
-  query<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T>;
+  query<T>(queryable: QueryableStatement<T>, options?: QueryOptions): IQueryReader<T>;
   query(queryable: SqlStatement, options?: QueryOptions): QueryInfoReader;
-  query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T> {
+  query<T>(queryable: SqlStatement | QueryableStatement<T>, options?: QueryOptions): IQueryReader<T> {
     return new QueryReader(this.#getSession, (session) => session.queryWriter.sync(), queryable, options);
   }
 
   begin(mode: TransactionMode): ITransaction {
     return new Transaction(this.#transferSession(), this.#release, mode);
   }
-  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
+  open<T>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
     return new Cursor<T>(this.#transferSession(), this.#release, queryable, options);
   }
 
   queryMultiple<T extends any[] = unknown[]>(
-    queryable: SqlStatements,
+    queryable: QueryableStatements,
+    options?: QueryOptions,
+  ): IMultipleQueryReader<T>;
+  queryMultiple(queryable: SqlStatements, options?: QueryOptions): MultipleQueryInfoReader;
+  queryMultiple<T extends any[] = unknown[]>(
+    queryable: QueryableStatements | SqlStatements,
     options?: QueryOptions,
   ): IMultipleQueryReader<T> {
     return new MultipleQueryReader(this.#transferSession, this.#release, queryable, options);

@@ -16,7 +16,7 @@ test("连接池关闭后再执行查询或借用会抛出异常，归还连接�
   const closePromise = pool.close();
   const closePromise2 = pool.close();
   expect(pool.ended).toBe(true);
-  await expect(pool.query("SELECT 1")).rejects.toThrow("Pool is closed");
+  await expect(pool.query("SELECT 1").execute()).rejects.toThrow("Pool is closed");
   await expect(pool.borrow()).rejects.toThrow("Pool is closed");
 
   const { conn, session } = createMockConnection(1);

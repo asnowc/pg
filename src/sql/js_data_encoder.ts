@@ -29,22 +29,13 @@ function getObjectDataEncoder<C, T extends object>(map: ReadonlyMap<any, C>, dat
 }
 
 /** @public */
-export function getJsDataEncoderSafe<T>(map: JSDataEncoderMap, data: T): JsDataEncodeDefined<T> | undefined {
+export function getJsDataEncoder<T>(map: JSDataEncoderMap, data: T): JsDataEncodeDefined<T> | undefined {
   if (data === null) throw new TypeError(`null cannot be encoded`);
   const encoder = typeof data === "object" ? getObjectDataEncoder(map, data) : map.get(typeof data);
   if (!encoder) return undefined;
   return typeof encoder === "function" ? encoder(data) : encoder;
 }
-/** @public */
-export function getJsDataEncoder<T>(map: JSDataEncoderMap, data: T): JsDataEncodeDefined<T> {
-  const encoder = getJsDataEncoderSafe(map, data);
-  if (!encoder) {
-    const type = typeof data;
-    const dataType = type === "object" && data ? (data as {}).constructor.name : type;
-    throw new TypeError(`No PostgreSQL encoder for ${dataType}`);
-  }
-  return encoder;
-}
+
 /** @public */
 export const JS_DATA_ENCODER_V1: JSDataEncoderMap = createJsDataEncoderV1();
 

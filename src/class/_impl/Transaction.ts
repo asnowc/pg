@@ -10,7 +10,7 @@ import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { PgSession, PgTransactionStatus } from "@/protocol.ts";
 import Cursor from "./Cursor.ts";
-import { TypedSqlStatement } from "../PreparedStatement.ts";
+import type { QueryableStatement } from "../Queryable.ts";
 import QueryReader from "./QueryReader.ts";
 import { ClosingState } from "@/internal/ResultState.ts";
 
@@ -64,22 +64,22 @@ export default class Transaction implements ITransaction {
     return session;
   }
 
-  query<T>(queryable: SqlStatement | TypedSqlStatement, options?: QueryOptions): IQueryReader<T> {
+  query<T>(queryable: SqlStatement | QueryableStatement, options?: QueryOptions): IQueryReader<T> {
     return new QueryReader(this.#getStateStrict, () => {}, queryable, options);
   }
 
-  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
+  open<T>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
     return new Cursor<T>(this.#transferState(), (session) => (this.#locked = false), queryable, options);
   }
 
   async savePoint(name: string): Promise<void> {
     checkName(name);
-    return await new QueryReader(this.#getStateStrict, () => {}, `SAVEPOINT ${name}`).then();
+    return await new QueryReader(this.#getStateStrict, () => {}, `SAVEPOINT ${name}`).execute();
   }
 
   async rollbackTo(name: string): Promise<void> {
     checkName(name);
-    return await new QueryReader(this.#getStateStrict, () => {}, `ROLLBACK TO SAVEPOINT ${name}`).then();
+    return await new QueryReader(this.#getStateStrict, () => {}, `ROLLBACK TO SAVEPOINT ${name}`).execute();
   }
   #destroySession(session: PgSession, error: Error) {
     this.#setState(error);

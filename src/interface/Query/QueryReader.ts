@@ -1,31 +1,26 @@
 import { QueryResultInfo, QueryResult } from "./Common.ts";
 
 /**
- * 读取查询完成信息中的受影响行数。
+ * 执行单条查询，不读取结果行。
  *
- * @returns PostgreSQL 报告的受影响行数。
+ * @public
  * @since 0.3.0
  */
 export interface QueryInfoReader {
   /** 读取查询完成信息中的受影响行数。 */
   rowCount(): Promise<number>;
   info(): Promise<QueryResultInfo>;
-
-  then(onfulfilled?: undefined, onrejected?: (reason: unknown) => void): Promise<void>;
   /**
-   * 使读取器可被 `await`，执行查询并忽略结果行。
-   *
-   * @param onfulfilled 查询成功后的回调。
-   * @param onrejected 查询失败后的回调。
-   * @returns 查询完成后兑现的 Promise。
+   * 发起查询并忽略结果行。
+   * @returns 查询执行完成时兑现的 Promise；查询失败时拒绝。
    */
-  then<T>(onfulfilled: (data?: undefined) => T, onrejected?: (reason: unknown) => void): Promise<T>;
+  execute(): Promise<void>;
 }
 
 /**
  * 延迟执行的扩展查询结果读取器。
  *
- * 一个读取器只对应一次查询执行。调用任何终结操作（包括 `await query`、结果读取方法或异步迭代）后，不能再次使用该读取器。
+ * 一个读取器只对应一次查询执行。调用任何终结操作（包括 `execute()`、结果读取方法或异步迭代）后，不能再次使用该读取器。
  * 不支持并发消费同一个读取器。
  *
  * @example
@@ -85,17 +80,18 @@ export interface QueryReader<T> extends AsyncIterable<T>, QueryInfoReader {
  * @since 0.3.0
  */
 export interface MultipleQueryInfoReader {
-  then(onfulfilled?: undefined, onrejected?: (reason: unknown) => void): Promise<void>;
-  then<T>(onfulfilled: (data: undefined) => T, onrejected?: (reason: unknown) => void): Promise<T>;
+  /**
+   * 发起多语句查询并忽略结果集。每个读取器只能执行一次。
+   * @returns 查询完成且连接恢复空闲时兑现的 Promise；查询失败或事务未结束时拒绝。
+   */
+  execute(): Promise<void>;
 }
 /**
- * 简单查询返回的单个结果集的延迟读取器。
+ * 延迟执行的简单查询结果读取器，只能消费一次。
  * @example
  * ```ts
- * const reader = conn.simpleQuery(myStatement);
- * for await (const row of reader) {
- *   console.log(row);
- * }
+ * const reader = conn.queryMultiple("SELECT 1; SELECT 2");
+ * await reader.execute();
  * ```
  *
  * @public

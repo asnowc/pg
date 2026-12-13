@@ -12,7 +12,7 @@ export interface SqlTemplate<T extends readonly any[] = readonly unknown[]> {
 
 /**
  * @public
- * @deprecated 请改用 `TypedSqlStatement`。
+ * @deprecated 请改用 `QueryableStatement`。
  */
 export interface SqlStatementDataset<T> {
   genSql(): string;

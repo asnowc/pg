@@ -103,9 +103,11 @@ export async function getPublicTestTableById(conn: SingleQueryOperation, id: str
   return result.c;
 }
 export function createPublicTestTable(conn: SingleQueryOperation) {
-  return conn.query(
-    `CREATE TABLE IF NOT EXISTS ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.id} SERIAL PRIMARY KEY, ${PUBLIC_TABLE.columns.c} VARCHAR)`,
-  );
+  return conn
+    .query(
+      `CREATE TABLE IF NOT EXISTS ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.id} SERIAL PRIMARY KEY, ${PUBLIC_TABLE.columns.c} VARCHAR)`,
+    )
+    .execute();
 }
 export function insetPublicTable(data: string[]) {
   const values = data.map((d) => `('${d}')`).join(",");

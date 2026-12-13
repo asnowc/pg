@@ -1,8 +1,9 @@
-import { SqlStatement, SqlStatements } from "@/interface/Query.ts";
+import type { SqlStatement } from "@/interface/Query.ts";
 import { BufferEncoder, Uint8ArrayEncoder, UTF16BufferEncoder } from "./encoder/common.ts";
 import { calcCStringByteLength } from "@/internal/string.ts";
 import { NullByteError } from "@/internal/error.ts";
-import { PreparedStatement, TypedSqlStatement } from "@/class/PreparedStatement.ts";
+import { PreparedStatement } from "@/class/PreparedStatement.ts";
+import type { QueryableStatement } from "@/class/Queryable.ts";
 import { QueryPortalOptions, QueryPortal } from "./portal/QueryPortal.ts";
 import { ReceiverType } from "./portal/QueryTask.ts";
 
@@ -10,11 +11,11 @@ export * from "./portal/QueryPortal.ts";
 export * from "./portal/QueryTask.ts";
 
 export class StatementPortal<T = unknown> extends QueryPortal<T> {
-  constructor(statement: SqlStatement | TypedSqlStatement, options: QueryPortalOptions = {}) {
+  constructor(statement: SqlStatement | QueryableStatement, options: QueryPortalOptions = {}) {
     let preparedStatement: PreparedStatement;
     if (typeof statement === "string" || statement instanceof Uint8Array) {
       preparedStatement = new PreparedStatement(statement);
-    } else if (isTypedSqlStatement(statement)) {
+    } else if (isQueryableStatement(statement)) {
       preparedStatement = statement.preparedStatement;
       options = { ...options, getResultDecoder: statement.getResultDecoder };
     } else {
@@ -28,7 +29,7 @@ export class StatementPortal<T = unknown> extends QueryPortal<T> {
 
 export class MultipleStatementPortal extends QueryPortal {
   constructor(
-    readonly statements: SqlStatements,
+    readonly statements: string | Uint8Array,
     options: QueryPortalOptions = {},
   ) {
     super(ReceiverType.SimpleQuery, options);
@@ -47,7 +48,7 @@ export class MultipleStatementPortal extends QueryPortal {
   readonly encoder: BufferEncoder;
 }
 
-export function isTypedSqlStatement(item: object): item is TypedSqlStatement {
+export function isQueryableStatement(item: object): item is QueryableStatement {
   return (
     "preparedStatement" in item &&
     item.preparedStatement instanceof PreparedStatement &&

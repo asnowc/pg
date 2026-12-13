@@ -22,26 +22,26 @@ test("提交事务持久化修改并释放连接", async ({ conn }) => {
   const record = await insertTestTable(t, "1");
   await expect(getPublicTestTableById(observer, record)).resolves.toBeNull();
   await t.commit();
-  await conn.query("SELECT 1");
+  await conn.query("SELECT 1").execute();
   await expect(conn).not.sessionInTransaction();
   await expect(getPublicTestTableById(observer, record)).resolves.toBe("1");
 });
 
 test("回滚事务撤销修改并释放连接", async ({ conn }) => {
-  await conn.query("CREATE TEMP TABLE t (value integer)");
+  await conn.query("CREATE TEMP TABLE t (value integer)").execute();
 
   await using t = conn.begin("READ COMMITTED");
-  await t.query("INSERT INTO t VALUES (1)");
+  await t.query("INSERT INTO t VALUES (1)").execute();
   await t.rollback();
   await expect(conn.query(`SELECT value FROM t`).rowCount()).resolves.toBe(0);
 });
 
 test("离开作用域时自动回滚未提交的事务", async ({ conn }) => {
-  await conn.query("CREATE TEMP TABLE t (value integer)");
+  await conn.query("CREATE TEMP TABLE t (value integer)").execute();
 
   {
     await using t = conn.begin("READ COMMITTED");
-    await t.query("INSERT INTO t VALUES (1)");
+    await t.query("INSERT INTO t VALUES (1)").execute();
   }
 
   await expect(conn.query(`SELECT value FROM t`).rowCount()).resolves.toBe(0);
@@ -54,7 +54,7 @@ test("查询失败后回滚到保存点并继续提交", async ({ conn }) => {
   const record1 = await insertTestTable(t, "1");
   await t.savePoint("before_error");
   await insertTestTable(t, "2");
-  await expect(t.query("SELECT 1 / 0")).rejects.toThrow();
+  await expect(t.query("SELECT 1 / 0").execute()).rejects.toThrow();
   await t.rollbackTo("before_error");
   const record3 = await insertTestTable(t, "3");
   await t.commit();
@@ -69,9 +69,9 @@ describe("事务查询时发生异常", () => {
     {
       await using t = conn.begin("READ COMMITTED");
       id1 = await insertTestTable(t, "1");
-      await expect(t.query("SELECT 1 / 0")).rejects.toThrow(); // 异常由 query() 触发
+      await expect(t.query("SELECT 1 / 0").execute()).rejects.toThrow();
 
-      await expect(t.query("SELECT 1"), "事务发生异常，后续所有查询都会失败").rejects.toThrow();
+      await expect(t.query("SELECT 1").execute(), "事务发生异常，后续所有查询都会失败").rejects.toThrow();
     }
 
     await expect(getPublicTestTableById(conn, id1)).resolves.toBe(null);
@@ -82,9 +82,9 @@ describe("事务查询时发生异常", () => {
       await using t = conn.begin("READ COMMITTED");
       await insertTestTable(t, "1");
 
-      await expect(t.query("SELECT 1 / 0")).rejects.toThrow(); // 异常由 query() 触发
+      await expect(t.query("SELECT 1 / 0").execute()).rejects.toThrow();
     };
-    await expect(exec(), "query() 触发的 Error, Symbol.asyncDisposable() 应不会抛出异常").resolves.toBeUndefined();
+    await expect(exec(), "查询失败后，Symbol.asyncDisposable() 不应抛出异常").resolves.toBeUndefined();
 
     await expect(conn).not.sessionInTransaction();
   });
@@ -96,7 +96,7 @@ describe("事务查询时发生异常", () => {
     const [insertA, insertB, query, insertC] = await Promise.allSettled([
       insertTestTable(t, "a").then((id) => (id1 = id)),
       insertTestTable(t, "b").then((id) => (id2 = id)),
-      t.query("SELECT 1 / 0").then(), // errored
+      t.query("SELECT 1 / 0").execute(), // errored
       insertTestTable(t, "c"),
     ]);
     expect(query.status).toBe("rejected");
@@ -116,7 +116,7 @@ describe("事务查询时发生异常", () => {
     const [insert1, insert2, query, insert3, commit] = await Promise.allSettled([
       insertTestTable(t, "a").then((id) => (id1 = id)),
       insertTestTable(t, "b").then((id) => (id2 = id)),
-      t.query("SELECT 1 / 0").then(), // errored
+      t.query("SELECT 1 / 0").execute(), // errored
       insertTestTable(t, "c"),
       t.commit(),
     ]);
@@ -131,12 +131,14 @@ describe("事务查询时发生异常", () => {
 });
 
 test("在事务中执行游标查询", async ({ conn }) => {
-  await conn.query("CREATE TEMP TABLE t (value integer)");
+  await conn.query("CREATE TEMP TABLE t (value integer)").execute();
   {
     await using t = conn.begin("READ COMMITTED");
     await using cursor = t.open(sql`INSERT INTO t(value) SELECT generate_series(1, 2) AS value RETURNING *`);
 
-    await expect(t.query("SELECT 1"), "锁定的事务，尝试查询应抛出异常").rejects.toThrow(HandleUnavailableError);
+    await expect(t.query("SELECT 1").execute(), "锁定的事务，尝试查询应抛出异常").rejects.toThrow(
+      HandleUnavailableError,
+    );
 
     await expect(Array.fromAsync(cursor.eachRow(1))).resolves.toEqual([{ value: 1 }, { value: 2 }]);
 
@@ -165,7 +167,7 @@ describe("edge cases for transactions", () => {
   test("parse 失败", async ({ conn }) => {
     const exec = async () => {
       await using t = conn.begin("READ COMMITTED");
-      await t.query("SELECTEEE");
+      await t.query("SELECTEEE").execute();
     };
     await expect(exec()).rejects.toThrow(PgDatabaseError);
     await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
@@ -208,17 +210,17 @@ describe("edge cases for transactions", () => {
       await using t = conn.begin("READ COMMITTED");
       conn.destroy();
       await new Promise((resolve) => setTimeout(resolve, 10));
-      if (read) await expect(t.query("SELECT 1")).rejects.toThrow();
+      if (read) await expect(t.query("SELECT 1").execute()).rejects.toThrow();
     };
 
     await expect(exec(true)).rejects.toThrow();
     await expect(exec(false)).rejects.toThrow();
   });
   test("事务关闭中， Symbol.asyncDispose 应等待事务关闭", async ({ conn }) => {
-    await conn.query("CREATE TEMP TABLE t (value integer)");
+    await conn.query("CREATE TEMP TABLE t (value integer)").execute();
     {
       await using t = conn.begin("READ COMMITTED");
-      await t.query("INSERT INTO t (value) VALUES (1)");
+      await t.query("INSERT INTO t (value) VALUES (1)").execute();
       t.commit(); // 跳过 await
     }
     await expect(conn.query(`SELECT * FROM t`).rowCount()).resolves.toBe(1);

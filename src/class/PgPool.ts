@@ -11,11 +11,11 @@ import {
   TransactionMode,
   TransactionQueryOperation,
   MultipleQueryReader as IMultipleQueryReader,
+  MultipleQueryInfoReader,
   SqlStatements,
-  MultipleQueryOptions,
   QueryInfoReader,
 } from "@/interface/Query.ts";
-import { TypedSqlStatement } from "./PreparedStatement.ts";
+import type { QueryableStatement, QueryableStatements } from "./Queryable.ts";
 import {
   checkOptions,
   checkTimeout,
@@ -192,9 +192,9 @@ export class PgPool
     const session = await this.#getSession();
     return createPgPoolConnection(session, this.#onRelease);
   }
-  query<T>(queryable: TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
+  query<T>(queryable: QueryableStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
   query<T>(queryable: SqlStatement, options?: PoopQueryOptions): QueryInfoReader;
-  query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
+  query<T>(queryable: SqlStatement | QueryableStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
     const pipeline = options?.maxPipeline ?? this.#defaultMaxPipeline;
     if (pipeline > 0)
       return new QueryReader(this.#getSessionForPipeline, (session) => session.queryWriter.sync(), queryable, options);
@@ -213,12 +213,17 @@ export class PgPool
   begin(mode: TransactionMode): ITransaction {
     return new Transaction(this.#getSession(), this.#onRelease, mode);
   }
-  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
+  open<T>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
     return new Cursor<T>(this.#getSession(), this.#onRelease, queryable, options);
   }
   queryMultiple<T extends any[] = unknown[]>(
-    queryable: SqlStatements,
-    options?: MultipleQueryOptions,
+    queryable: QueryableStatements,
+    options?: QueryOptions,
+  ): IMultipleQueryReader<T>;
+  queryMultiple(queryable: SqlStatements, options?: QueryOptions): MultipleQueryInfoReader;
+  queryMultiple<T extends any[] = unknown[]>(
+    queryable: QueryableStatements | SqlStatements,
+    options?: QueryOptions,
   ): IMultipleQueryReader<T> {
     return new MultipleQueryReader<T>(this.#getSession, this.#onRelease, queryable, options);
   }

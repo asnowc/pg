@@ -1,4 +1,4 @@
-import { TypedSqlStatement } from "@/class.ts";
+import type { QueryableStatement } from "@/class/Queryable.ts";
 import { QueryOptions } from "./Query.ts";
 import { QueryResultInfo } from "./Common.ts";
 
@@ -25,7 +25,7 @@ export type CursorQueryOperation = {
    * }
    * ```
    */
-  open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): Cursor<T>;
+  open<T>(queryable: QueryableStatement<T>, options?: QueryOptions): Cursor<T>;
 };
 /**
  * @public
