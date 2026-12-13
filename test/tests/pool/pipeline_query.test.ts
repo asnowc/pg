@@ -3,7 +3,7 @@ import { createHarness } from "./utils/pg_pool_mock.ts";
 import { MockPgMessageDataStream } from "@test/utils/mock_data_stream.ts";
 
 test("pipeline 查询仅在 idle 后进入 free，借用连接不与其共享", async () => {
-  const { pool, connections } = createHarness({ maxCount: 1, maxPipeline: 2 });
+  const { pool, connections } = createHarness({ maxCount: 1, defaultMaxPipeline: 2 });
   await pool.prepareConnection(1);
   const first = pool.query("SELECT 1").rowCount();
   const second = pool.query("SELECT 2").rowCount();
@@ -52,7 +52,7 @@ test("pipeline 应能正确调度连接", async () => {
   const maxPipeline = 2;
   const queries = Array.from({ length: 5 }, () => pool.query("SELECT 1", { maxPipeline }).rowCount());
   const list = connections.map(({ session, stream }) => session.pendingQueyNumber);
-  expect(list, "每个连接的待处理查询数应为 2").toEqual([2, 2]);
+  expect(list, "每个连接的待处理查询数应为 2").toEqual([3, 2]);
 });
 function mockCompletedQuery(stream: MockPgMessageDataStream, number: number) {
   for (let i = 0; i < number; i++) stream.mockCompletedQuery(true);

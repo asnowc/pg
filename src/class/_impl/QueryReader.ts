@@ -10,26 +10,30 @@ export type GetPgSession = () => MaybePromise<PgSession>;
 export default class QueryReader<T = unknown> implements IQueryReader<T> {
   constructor(
     getSession: GetPgSession,
-    sync: boolean,
+    onRelease: (session: PgSession) => void,
     queryable: SqlStatement | TypedSqlStatement,
     options?: QueryOptions,
   ) {
     this.#portal = new StatementPortal(queryable, options);
     this.#getSession = getSession;
-    this.#sync = sync;
+    this.#onRelease = onRelease;
     if (typeof queryable !== "object" || !isTypedSqlStatement(queryable)) {
       this.results = this.#noDecoder;
       this.firstRow = this.#noDecoder;
     }
   }
-  #sync: boolean;
+  #onRelease: (session: PgSession) => void;
   #portal: StatementPortal<any>;
   #getSession?: GetPgSession;
   #send<T>(handler: (session: PgSession) => Promise<T>) {
     const getSession = this.#getSession;
     if (!getSession) throw new HandleUnavailableError("QueryReader has already been consumed");
     this.#getSession = undefined;
-    return processMaybePromise(getSession(), handler);
+    return processMaybePromise(getSession(), (session) => {
+      const promise = handler(session);
+      this.#onRelease(session);
+      return promise;
+    });
   }
   #noDecoder() {
     return Promise.reject(new Error("this method requires TypedSqlStatement"));
@@ -39,11 +43,10 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     return result.rowCount ?? 0;
   }
   async info(): Promise<QueryResultInfo> {
-    const rowCount = await this.#send(({ queryWriter }) => {
+    const rowCount = await this.#send((session) => {
       return new Promise<PortalSuccessResult>((resolve, reject) => {
+        session.queryWriter.parseBindExecute(this.#portal);
         this.#portal.skipDecodeRow();
-        queryWriter.parseBindExecute(this.#portal);
-        if (this.#sync) queryWriter.sync();
         this.#portal.setListener(resolve, reject);
       }).catch(throwRewrittenError);
     });
@@ -55,7 +58,6 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     const rowCount = await this.#send(({ queryWriter }) => {
       return new Promise<PortalSuccessResult>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal);
-        if (this.#sync) queryWriter.sync();
         this.#portal.setListener(resolve, reject);
       }).catch(throwRewrittenError);
     });
@@ -71,7 +73,6 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
       return new Promise<PortalSuccessResult | void>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal, 1);
         queryWriter.closePortal(this.#portal);
-        if (this.#sync) queryWriter.sync();
         this.#portal.setListener(resolve, reject, resolve);
       }).catch(throwRewrittenError);
     });

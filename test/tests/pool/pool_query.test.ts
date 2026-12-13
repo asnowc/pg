@@ -17,8 +17,9 @@ test("创建 query reader 时不会提前借用连接", async ({ pool }) => {
   await reader;
   expect(pool.totalCount).toBe(1);
 });
-test("并发上限", async () => {
-  const pool = createPool({ maxCount: 3 });
+test("关闭 pipeline 应该能正确调度并发", async () => {
+  const pool = createPool({ maxCount: 3, defaultMaxPipeline: 0 });
+  await pool.prepareConnection(3);
   const result = await Promise.all([
     pool.query("SELECT 1"),
     pool.query("SELECT 2"),
@@ -54,13 +55,13 @@ test("queryMultiple() 产生多个结果集并在 ReadyForQuery 后允许新查�
 
   expect(results).toEqual([[{ value: 1 }], [{ value: 2 }]]);
   await expect(pool.query<{ value: number }>("SELECT 3").rowCount()).resolves.toBe(1);
-  await pool.close();
 });
 
 test("queryMultiple() 下事务时自动回滚并拒绝复用该事务", async ({ pool }) => {
-  const exec = async () => {
-    await pool.queryMultiple("BEGIN").all();
-  };
-  await expect(exec).rejects.toThrow("Simple query left the connection in a transaction");
-  await expect(pool.query<{ value: number }>("SELECT 4").rowCount()).resolves.toBe(1);
+  await expect(pool.queryMultiple("BEGIN")).rejects.toThrow();
+  expect(pool.totalCount).toBe(0);
+  await expect(pool.queryMultiple("BEGIN;SELECT 1/0")).rejects.toThrow();
+  expect(pool.totalCount).toBe(0);
+  await expect(pool.queryMultiple("BEGIN;SELEC")).rejects.toThrow();
+  expect(pool.totalCount).toBe(0);
 });

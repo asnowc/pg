@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { sql, test } from "@test/fixtures/db_connect.ts";
+import { createConn, sql, test } from "@test/fixtures/db_connect.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 
 test("事务期间独占连接，结束后连接可再次使用", async ({ conn }) => {
@@ -14,5 +14,18 @@ test("游标打开期间独占连接，结束后连接可再次使用", async ({
   await using cursor = conn.open(sql`SELECT 1`);
   await expect(conn.query("SELECT 1").rowCount()).rejects.toThrow(new HandleUnavailableError("Session is locked"));
   await Array.fromAsync(cursor.eachRow(1));
+  await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
+});
+test("queryMultiple() 结束后，如果事务处于非空闲状态，连接应被销毁", async ({ conn }) => {
+  await expect(conn.queryMultiple("BEGIN")).rejects.toThrow(); // 导致下一个查询出现非预期状态
+  expect(conn.closed).toBe(true);
+  {
+    await using conn = await createConn();
+    await expect(conn.queryMultiple("BEGIN;SELECT 1/0")).rejects.toThrow();
+    expect(conn.closed).toBe(true);
+  }
+});
+test("queryMultiple() parse 失败，可以继续使用连接", async ({ conn }) => {
+  await expect(conn.queryMultiple("BEGIN;SELEC")).rejects.toThrow();
   await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
 });

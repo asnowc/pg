@@ -20,7 +20,7 @@ export interface CreatePoolOptions {
    * 必须是正整数或 Infinity（不限制）；等待到对应 ReadyForQuery 后释放名额。
    * PostgreSQL 仍顺序执行这些请求。borrow() 借出的连接保持独占，不受此限制。
    */
-  maxPipeline?: number;
+  defaultMaxPipeline?: number;
   /**
    * 空闲回收时间（毫秒），默认 0（不回收）。
    */
@@ -32,15 +32,15 @@ export interface CreatePoolOptions {
 }
 
 export function checkOptions(options: CreatePoolOptions) {
-  if (options.maxCount !== undefined && (!Number.isSafeInteger(options.maxCount) || options.maxCount <= 0)) {
-    throw new RangeError("maxCount must be a positive integer");
+  if (options.maxCount !== undefined && (!Number.isSafeInteger(options.maxCount) || options.maxCount < 0)) {
+    throw new RangeError("maxCount must be a integer");
   }
   if (
-    options.maxPipeline !== undefined &&
-    options.maxPipeline !== Infinity &&
-    (!Number.isSafeInteger(options.maxPipeline) || options.maxPipeline <= 0)
+    options.defaultMaxPipeline !== undefined &&
+    options.defaultMaxPipeline !== Infinity &&
+    (!Number.isSafeInteger(options.defaultMaxPipeline) || options.defaultMaxPipeline < 0)
   ) {
-    throw new RangeError("maxPipeline must be a positive integer or Infinity");
+    throw new RangeError("defaultMaxPipeline must be a integer or Infinity");
   }
   if (options.createRetry !== undefined && (!Number.isSafeInteger(options.createRetry) || options.createRetry < 0)) {
     throw new RangeError("createRetry must be a non-negative integer");

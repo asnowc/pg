@@ -62,7 +62,7 @@ export class PgPool
   get pipelineIdleCount(): number {
     return this.#core.idle.size + this.#core.pipeline.size;
   }
-
+  /** 等待队列中的请求数量 */
   get queueLength(): number {
     return this.#core.queueLength;
   }
@@ -85,7 +85,7 @@ export class PgPool
     checkOptions(options);
 
     this.#maxConnection = options.maxCount ?? 3;
-    this.#maxPipeline = options.maxPipeline ?? 1;
+    this.#defaultMaxPipeline = options.defaultMaxPipeline ?? 100;
     const createConn = options.create;
     this.#timeoutChecker = new TimeoutChecker((time) => {
       checkTimeout(this.#core.pool, this.#core.idle, time);
@@ -113,8 +113,8 @@ export class PgPool
 
   /** 最大连接数 */
   #maxConnection: number;
-  #maxPipeline: number;
-  #timeoutChecker: TimeoutChecker;
+  readonly #defaultMaxPipeline: number;
+  readonly #timeoutChecker: TimeoutChecker;
   private clearTimer() {
     this.#timeoutChecker.clearTimer();
   }
@@ -169,7 +169,7 @@ export class PgPool
       this.#checkCreate();
     });
   };
-  #getSessionForPipeline = (maxPipeline: number = this.#maxPipeline): PgSession | Promise<PgSession> => {
+  #getSessionForPipeline = (maxPipeline: number = this.#defaultMaxPipeline): PgSession | Promise<PgSession> => {
     const session = this.#getIdleSession();
     if (session) {
       this.#core.pipeline.add(session);
@@ -195,8 +195,19 @@ export class PgPool
   query<T>(queryable: TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
   query<T>(queryable: SqlStatement, options?: PoopQueryOptions): QueryInfoReader;
   query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
-    const getSession = this.#maxPipeline ? this.#getSessionForPipeline : this.#getSession;
-    return new QueryReader(getSession, true, queryable, options);
+    const pipeline = options?.maxPipeline ?? this.#defaultMaxPipeline;
+    if (pipeline > 0)
+      return new QueryReader(this.#getSessionForPipeline, (session) => session.queryWriter.sync(), queryable, options);
+
+    return new QueryReader(
+      this.#getSession,
+      (session) => {
+        session.queryWriter.sync();
+        this.#core.pipeline.add(session);
+      },
+      queryable,
+      options,
+    );
   }
 
   begin(mode: TransactionMode): ITransaction {

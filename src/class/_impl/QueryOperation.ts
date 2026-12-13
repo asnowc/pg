@@ -29,31 +29,31 @@ export class QueryOperation
     transferSession: () => MaybePromise<PgSession>,
     release: (session: PgSession) => void,
   ) {
-    this.#releaseWriter = release;
-    this.#getSessionWriter = getSession;
-    this.#transferWriter = transferSession;
+    this.#release = release;
+    this.#getSession = getSession;
+    this.#transferSession = transferSession;
   }
-  #transferWriter: () => MaybePromise<PgSession>;
-  #getSessionWriter: () => MaybePromise<PgSession>;
-  #releaseWriter: (session: PgSession) => void;
+  #transferSession: () => MaybePromise<PgSession>;
+  #getSession: () => MaybePromise<PgSession>;
+  #release: (session: PgSession) => void;
 
   query<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T>;
   query(queryable: SqlStatement, options?: QueryOptions): QueryInfoReader;
   query<T>(queryable: SqlStatement | TypedSqlStatement<T>, options?: QueryOptions): IQueryReader<T> {
-    return new QueryReader(this.#getSessionWriter, true, queryable, options);
+    return new QueryReader(this.#getSession, (session) => session.queryWriter.sync(), queryable, options);
   }
 
   begin(mode: TransactionMode): ITransaction {
-    return new Transaction(this.#transferWriter(), this.#releaseWriter, mode);
+    return new Transaction(this.#transferSession(), this.#release, mode);
   }
   open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
-    return new Cursor<T>(this.#transferWriter(), this.#releaseWriter, queryable, options);
+    return new Cursor<T>(this.#transferSession(), this.#release, queryable, options);
   }
 
   queryMultiple<T extends any[] = unknown[]>(
     queryable: SqlStatements,
     options?: QueryOptions,
   ): IMultipleQueryReader<T> {
-    return new MultipleQueryReader(this.#transferWriter, this.#releaseWriter, queryable, options);
+    return new MultipleQueryReader(this.#transferSession, this.#release, queryable, options);
   }
 }

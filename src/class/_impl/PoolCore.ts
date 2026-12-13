@@ -145,6 +145,12 @@ function clearWaitQueue(queue: LinkList<WaitQueueItem>, error: Error) {
   queue.clear();
 }
 export type WaitQueueItem = {
+  /**
+   * undefined: lock
+   * 1: pipeline
+   * 2: 同步使用，用完立即释放
+   */
+  type?: 1 | 2;
   pipeline?: number;
   resolve(session: PgSession): void;
   reject(reason: unknown): void;

@@ -4,7 +4,7 @@
 
 - 这是一个同时支持 Deno 和 Node.js 的 PostgreSQL 客户端库，发布名为 `@asla/pg`，直接实现 PostgreSQL Frontend/Backend
   Protocol 3.0。
-- 唯一发布入口是 [src/mod.ts](../src/mod.ts)，聚合稳定的公共 API 与兼容
+- 唯一发布入口是 [src/mod.ts](./src/mod.ts)，聚合稳定的公共 API 与兼容
   API。新增能力从该入口导出，不要创建实验性子路径。
 - 连接、连接池、查询、游标和 COPY API 是长期支持的主 API。
 
@@ -27,13 +27,13 @@
 
 ## 协议文档索引
 
-- 涉及 PostgreSQL 前后端协议时，先查阅[协议文档总览](../docs/pg-protocol/README.md)，再按索引阅读相关流程、
+- 涉及 PostgreSQL 前后端协议时，先查阅[协议文档总览](./docs/pg-protocol/README.md)，再按索引阅读相关流程、
   约束与官方消息格式。
-- 面向现有用户的 API 迁移和兼容性变更，参考 [原生协议迁移说明](../docs/migration-native-protocol.md)。
+- 面向现有用户的 API 迁移和兼容性变更，参考 [原生协议迁移说明](./docs/migration-native-protocol.md)。
 
 ## 设计与编码约定
 
-- 保留显式 `.ts` 导入后缀和现有 Deno 模块风格。
+- 保留显式 `.ts` 导入后缀。
 - 复杂公共接口使用独立的 `XxxImpl implements Xxx` 实现；公共入口优先导出接口和稳定类型，非必要不导出实现类，
   避免无意扩大公共承诺。
 - 内部函数、类、方法或类的私有方法，无需添加对参数的类型、返回校验。
@@ -47,7 +47,7 @@
 
 - 没有明确要求时不要添加测试。
 - 修复指定测试文件后，只需运行该文件，无需运行全部测试。
-- 除认证测试外，连接与连接池测试从 [test/fixtures/db_connect.ts](../test/fixtures/db_connect.ts) 获取 `PgConnection`，
+- 除认证测试外，连接与连接池测试从 [test/fixtures/db_connect.ts](./test/fixtures/db_connect.ts) 获取 `PgConnection`，
   不要重复建立连接。
 - 行为测试按能力归入现有测试区域；避免用多层 `describe` 堆叠场景，也不要依赖特定测试文件名。
 - 新增连接资源的测试必须在 teardown 中释放，并保留连接池借出数量检查。
@@ -60,12 +60,12 @@
 ## 基准测试
 
 - `benchmark/` 使用独立的 `package.json`，基准命令在该目录下执行。
-- [benchmark/deps](../benchmark/deps/) 下的 `bench/`、`bench-cli/` 及入口 `bench.ts`、`bench-cli.ts`
+- [benchmark/deps](./benchmark/deps/) 下的 `bench/`、`bench-cli/` 及入口 `bench.ts`、`bench-cli.ts`
   是通用基准工具，将来会独立为单独的仓库：
   - 不得引用 `@asla/pg`、`src/` 或 `benchmark/` 下的项目代码；项目相关内容放在 `benchmark/client`、`benchmark/test` 和
     `benchmark/utils`。
-  - 工具用法写入 [benchmark/deps/bench/README.md](../benchmark/deps/bench/README.md)，修改工具行为或选项时同步更新。
-- [benchmark/README.md](../benchmark/README.md)
+  - 工具用法写入 [benchmark/deps/bench/README.md](./benchmark/deps/bench/README.md)，修改工具行为或选项时同步更新。
+- [benchmark/README.md](./benchmark/README.md)
   只面向本项目读者：如何准备环境、运行本项目的基准、可比较的系列和测量记录； 不写工具内部实现或通用 API。
 - `benchmark/results` 是运行输出，不要提交。验证报告时复用已有结果目录，执行 `report <dir>` 即可，无需重新运行基准。
 

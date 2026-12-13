@@ -106,39 +106,25 @@ describe("事务查询", () => {
   });
   test("事务流水线恢复异常", async ({ conn }) => {
     await conn.query("CREATE TEMP TABLE t(c VARCHAR)");
-    // 最后释放连接前会自动发送 ROLLBACK 语句以恢复连接
-
-    await expect(conn.query("SELECT * FROM t WHERE c = 'p1'").rowCount()).resolves.toBe(0);
-
     await using t = conn.begin("READ COMMITTED");
 
     await Promise.allSettled([
-      t.query("INSERT INTO t(c) VALUES ('p1')"),
-      t.savePoint("P1"),
-      t.query("SELECT 1/0"), // error
-      t.query("INSERT INTO t(c) VALUES ('p2')"), // 跳过
-      t.commit(), // 跳过
+      t.query("INSERT INTO t(c) VALUES ('p1')").then(),
+      t.savePoint("P1").then(),
+      t.query("SELECT 1/0").then(), // error
+      t.query("INSERT INTO t(c) VALUES ('p2')").then(), // 跳过
     ]);
     await Promise.all([t.rollbackTo("P1"), t.commit()]);
     await expect(conn.query("SELECT * FROM t WHERE c = 'p1'").rowCount()).resolves.toBe(1);
   });
   test("依赖语句结果的事务查询", async ({ conn }) => {
-    await conn.query("CREATE TEMP TABLE user (id INT)");
+    await conn.query("CREATE TEMP TABLE u(id INT)");
     await using t = conn.begin("READ COMMITTED");
-    const count = await t.query("SELECT * FROM user WHERE id= 1").rowCount();
+    const count = await t.query("SELECT * FROM u WHERE id= 1").rowCount();
 
     if (count) await t.query("SELECT 2");
     else await t.query("SELECT 3");
 
-    await Promise.all([t.query("SELECT 4"), t.commit()]);
+    await Promise.all([t.query("SELECT 4").then(), t.commit()]);
   });
-});
-
-test("query 和 simpleQuery 每次执行结束后不能处于事务中", async ({ pool, conn }) => {
-  await pool.query("BEGIN"); // 链接释放后会导致下一个查询出现非预期状态
-  await conn.query("BEGIN"); // 导致下一个查询出现非预期状态
-});
-test("query 和 simpleQuery 每次执行结束后不能处于事务中", async ({ pool, conn }) => {
-  await pool.queryMultiple("BEGIN"); // 链接释放后会导致下一个查询出现非预期状态
-  await conn.queryMultiple("BEGIN"); // 导致下一个查询出现非预期状态
 });

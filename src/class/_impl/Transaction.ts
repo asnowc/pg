@@ -65,7 +65,7 @@ export default class Transaction implements ITransaction {
   }
 
   query<T>(queryable: SqlStatement | TypedSqlStatement, options?: QueryOptions): IQueryReader<T> {
-    return new QueryReader(this.#getStateStrict, false, queryable, options);
+    return new QueryReader(this.#getStateStrict, () => {}, queryable, options);
   }
 
   open<T>(queryable: TypedSqlStatement<T>, options?: QueryOptions): ICursor<T> {
@@ -74,12 +74,12 @@ export default class Transaction implements ITransaction {
 
   async savePoint(name: string): Promise<void> {
     checkName(name);
-    return await new QueryReader(this.#getStateStrict, false, `SAVEPOINT ${name}`);
+    return await new QueryReader(this.#getStateStrict, () => {}, `SAVEPOINT ${name}`).then();
   }
 
   async rollbackTo(name: string): Promise<void> {
     checkName(name);
-    return await new QueryReader(this.#getStateStrict, false, `ROLLBACK TO SAVEPOINT ${name}`);
+    return await new QueryReader(this.#getStateStrict, () => {}, `ROLLBACK TO SAVEPOINT ${name}`).then();
   }
   #destroySession(session: PgSession, error: Error) {
     this.#setState(error);
@@ -140,4 +140,4 @@ export default class Transaction implements ITransaction {
 `Error: Cursor read failed
     at rewriteReadError (D:/repo/asnowc/pg/src/class/_impl/Cursor.ts:194:10)
     at D:/repo/asnowc/pg/src/class/_impl/Cursor.ts:108:13
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)`
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)`;

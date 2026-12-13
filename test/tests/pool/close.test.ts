@@ -89,7 +89,7 @@ test("关闭期间建连失败会拒绝借用请求并完成关闭", async () =>
 });
 
 test("一条连接创建失败后，关闭连接池会复用已借出的连接满足排队借用", async () => {
-  const { pool, connections, create } = createHarness({ maxCount: 2, maxPipeline: 1 });
+  const { pool, connections, create } = createHarness({ maxCount: 2, defaultMaxPipeline: 1 });
   const connection = await pool.borrow();
 
   create.mockRejectedValue(new Error("Connection failed"));

@@ -8,6 +8,7 @@ import { processMaybePromise } from "@/internal/AsyncAble.ts";
 import { MultipleStatementPortal, PgSession, PgTransactionStatus } from "@/protocol.ts";
 import { HandleUnavailableError } from "@/internal/error.ts";
 import { GetPgSession } from "./QueryReader.ts";
+import { PgDatabaseError } from "@/error.ts";
 
 export default class MultipleQueryReader<T extends any[] = unknown[]> implements IMultipleQueryReader<T> {
   constructor(
@@ -63,26 +64,15 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
         }, reject);
         this.#query(session).then(() => resolve(items), reject);
       });
-    });
+    }).catch(rewriteError);
   }
   async last<R>(): Promise<R> {
     const results = await this.allResults();
     return results[results.length - 1].rows as R;
   }
-  lastResults<T>(): Promise<QueryResult<T>> {
-    return this.getSession((session) => {
-      return new Promise<QueryResult<T>>((resolve, reject) => {
-        let last: QueryResult<any> | undefined;
-        this.#portal.setListener((rowCount) => {
-          const { rows, fields = [], notices = [] } = this.#portal;
-          last = { rowCount, fields, notices, rows };
-        }, reject);
-        this.#query(session).then(() => {
-          if (!last) return reject(new Error("No results returned"));
-          return resolve(last);
-        }, reject);
-      });
-    });
+  async lastResults<T>(): Promise<QueryResult<T>> {
+    const results = await this.allResults();
+    return results[results.length - 1] as QueryResult<T>;
   }
   then<T>(onfulfilled?: (data: undefined) => T, onrejected?: (reason: unknown) => void): Promise<T>;
   then(onfulfilled?: (data: undefined) => unknown, onrejected?: (reason: unknown) => void): Promise<unknown> {
@@ -91,7 +81,9 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
         this.#portal.skipDecodeRow();
         this.#portal.setListener(undefined, reject);
         this.#query(session).then(() => resolve(undefined), reject);
-      }).then(onfulfilled, onrejected);
+      })
+        .catch(rewriteError)
+        .then(onfulfilled, onrejected);
     });
   }
 }
@@ -99,4 +91,10 @@ class TransactionNotIdleError extends Error {
   constructor() {
     super("Transaction not idle after MultipleQueryReader operation");
   }
+}
+function rewriteError(error: unknown): never {
+  if (error instanceof PgDatabaseError) {
+    throw new PgDatabaseError(error.info, error);
+  }
+  throw new Error("Query failed", { cause: error });
 }
