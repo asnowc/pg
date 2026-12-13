@@ -47,7 +47,7 @@ export class PgPool
   #core: PoolCore;
 
   /** 连接中的的连接数量 */
-  get connectingCount() {
+  get connectingCount(): number {
     return this.#core.connectingCount;
   }
   /** 已连接的数量，不包含连接中数量。 */

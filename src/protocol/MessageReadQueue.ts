@@ -5,7 +5,7 @@ import { decodeError, decodeNotice, decodeNotification, decodeParameterStatus, d
 import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
 import { AsyncMessageType } from "@/interface/protocol.ts";
 import type { QueryWriteQueue } from "./MessageWriteQueue.ts";
-import { CountLinkList, eachLink } from "@/internal/LinkList.ts";
+import { CountLinkList, eachLink, Link } from "@/internal/LinkList.ts";
 import { QueryPortal, CloseReceiver, EmptyReceiver, SyncReceiver, ReceiverType } from "./QueryPortal.ts";
 
 type ResultReceiver = QueryPortal | EmptyReceiver | CloseReceiver | SyncReceiver;
@@ -15,7 +15,7 @@ const MSCode = BackendMessageCode;
 export class QueryReadQueue {
   constructor(private onIdle?: () => void) {}
   private link = new CountLinkList<ResultReceiver>();
-  get head() {
+  get head(): Link<ResultReceiver> | undefined {
     return this.link.head;
   }
   autoSyncOnError = false;

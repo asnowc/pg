@@ -6,6 +6,7 @@ import type { DataStream } from "@/internal/DataStream.ts";
 import { EventEmitter, Listener } from "@/internal/EventEmitter.ts";
 import { SessionDestroyedError, UnexpectedEOFError } from "@/internal/error.ts";
 import { BufferWriterQueue } from "@/internal/BufferWriterQueue.ts";
+import { PgTransactionStatus } from "./const.ts";
 
 const DEFAULT_MAX_MESSAGE_SIZE = 16 * 1024 * 1024;
 
@@ -64,7 +65,7 @@ export class PgSession extends EventEmitter {
   get pendingQueyNumber(): number {
     return this.readQueue.pendingQueyNumber;
   }
-  get transactionStatus() {
+  get transactionStatus(): PgTransactionStatus {
     return this.readQueue.transactionStatus;
   }
   get sessionError(): Error | undefined {

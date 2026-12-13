@@ -29,10 +29,10 @@ export class QueryPortal<D = unknown> {
   notices: string[] = [];
   /** 如果存在， 表示 Portal 是 commandComplete 或 errorResponse */
   result?: PortalResult;
-  get error() {
+  get error(): Error | undefined {
     return this.result instanceof Error ? this.result : undefined;
   }
-  get rowCount() {
+  get rowCount(): number | undefined | null {
     if (this.result instanceof Error) return undefined;
     return this.result;
   }
@@ -116,7 +116,7 @@ export class QueryPortal<D = unknown> {
     this.rows.push(row as D);
   }
 
-  commandComplete(body: Uint8Array) {
+  commandComplete(body: Uint8Array): void {
     const rowCount = decodeRowCount(decodeUTF16String(body)) ?? null;
     if (this.decodeError) return this.#onError?.(this.decodeError);
     this.onComplete?.(rowCount);

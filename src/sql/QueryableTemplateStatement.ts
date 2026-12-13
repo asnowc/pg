@@ -50,7 +50,7 @@ export class QueryableTemplateStatement<T = unknown> implements QueryableStateme
   #decoderMap: ReadonlyMap<number, PgColumnDecoder<unknown>>;
   #chunks: ReadonlyArray<string>;
   #sql?: string;
-  toTemplate() {
+  toTemplate(): string {
     return PreparedStatement.toTemplate(this.preparedStatement);
   }
   /**
