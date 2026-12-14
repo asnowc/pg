@@ -6,7 +6,7 @@ export const LIB_NAME = "postgres";
 
 export const poolInfo: PoolHandler<Sql> = {
   name: LIB_NAME,
-  createPool: ({ poolSize }) => postgres({ ...DB_CONNECT_INFO, max: poolSize, prepare: false }),
+  createPool: ({ poolSize }) => postgres({ ...DB_CONNECT_INFO, max: poolSize, prepare: false, max_pipeline: 1 }),
   closePool: (pool) => pool.end(),
 };
 type Conn = postgres.ReservedSql<{}> & {

@@ -6,7 +6,7 @@
     "echarts": "^6.1.0",
     "pg": "^8.23.0",
     "pg-promise": "^12.7.1",
-    "postgres": "^3.4.9",
+    "postgres": "^4.3.0",
     "slonik": "^49.15.0"
   }
 }

@@ -305,9 +305,6 @@ console.log(result.stageSamples, success.length, failed.length);
   `平均内存 = Σ(右端快照内存 × wᵢ) / Σwᵢ`，最后换算为 MiB。stage 内存排行采用同样的时间加权方式。
 - 无采样覆盖时内存均值为 N/A；完成请求数为零不会使有有效采样覆盖的内存均值失效。 Deno 的 `arrayBuffers` 恒为 0（计入
   external）；全部系列均报告 0 时摘要显示 N/A，并省略该内存曲线。
-- Process RSS 曲线后按 stage 显示 `平均 RSS（MiB）/ 平均实际在途操作数`，单位为 MiB / in-flight operation，
-  越低越好。分子、分母分别按同一正式 stage 窗口作时间加权；不是除以目标并发，也不是逐快照相除后再平均，
-  不扣内存基线。任一均值缺失或平均实际在途数不大于 0 时显示 N/A。仅启用 `memory` 区块和 `rss` 指标时显示。
 
 ### 窗口边界、缺失数据与排行
 

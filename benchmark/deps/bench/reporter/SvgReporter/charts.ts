@@ -347,19 +347,6 @@ export function timelineSection(context: RenderContext, metrics: readonly Interv
       results.map((result, i) => metricSeries(result, metric, colors[i], context.warmupSeconds)),
     );
     layout.top += CHART_HEIGHT + 40;
-    if (metric === "rss") {
-      stageBars(
-        context,
-        "Process RSS per in-flight operation by stage",
-        "MiB / in-flight operation",
-        "lower",
-        (series, stage) => {
-          const averages = results[series].stages[stage]?.averages;
-          if (!averages || averages.rss === null || averages.inFlight === null || averages.inFlight <= 0) return null;
-          return averages.rss / averages.inFlight;
-        },
-      );
-    }
     if (options.rankings && isInstantMetric(metric) && info.better && results.length) rankingTables(context, metric);
   }
 }

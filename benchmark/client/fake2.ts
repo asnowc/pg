@@ -1,5 +1,5 @@
 import { DB_CONNECT_INFO } from "../utils/db.ts";
-import { PoolHandler, PoolQueryTest, TestQueries } from "..//utils/common.ts";
+import { PoolHandler, PoolQueryTest, TestQueries } from "../utils/common.ts";
 import { PgSession } from "@/protocol.ts";
 import { createTypedSqlStatement } from "@/class/private/sql_statement.ts";
 import { connectPgSession } from "@/protocol/connect_session.ts";

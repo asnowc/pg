@@ -85,7 +85,7 @@ export class PgPool
     checkOptions(options);
 
     this.#maxConnection = options.maxCount ?? 3;
-    this.#defaultMaxPipeline = options.defaultMaxPipeline ?? 100;
+    this.#defaultMaxPipeline = options.defaultMaxPipeline ?? 0;
     const createConn = options.create;
     this.#timeoutChecker = new TimeoutChecker((time) => {
       checkTimeout(this.#core.pool, this.#core.idle, time);
@@ -169,7 +169,7 @@ export class PgPool
       this.#checkCreate();
     });
   };
-  #getSessionForPipeline = (maxPipeline: number = this.#defaultMaxPipeline): PgSession | Promise<PgSession> => {
+  #getSessionForPipeline(maxPipeline: number): PgSession | Promise<PgSession> {
     const session = this.#getIdleSession();
     if (session) {
       this.#core.pipeline.add(session);
@@ -185,7 +185,7 @@ export class PgPool
       this.#core.pushWaitQueue({ pipeline: maxPipeline, resolve, reject });
       this.#checkCreate();
     });
-  };
+  }
 
   /** 借用连接；必须 release() 或使用 using / await using 释放。 */
   async borrow(): Promise<PgPoolConnection> {
@@ -196,8 +196,13 @@ export class PgPool
   query<T>(queryable: SqlStatement, options?: PoopQueryOptions): QueryInfoReader;
   query<T>(queryable: SqlStatement | QueryableStatement<T>, options?: PoopQueryOptions): IQueryReader<T> {
     const pipeline = options?.maxPipeline ?? this.#defaultMaxPipeline;
-    if (pipeline > 0)
-      return new QueryReader(this.#getSessionForPipeline, (session) => session.queryWriter.sync(), queryable, options);
+    if (pipeline > 1)
+      return new QueryReader(
+        () => this.#getSessionForPipeline(pipeline),
+        (session) => session.queryWriter.sync(),
+        queryable,
+        options,
+      );
 
     return new QueryReader(
       this.#getSession,

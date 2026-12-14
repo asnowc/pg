@@ -66,7 +66,7 @@ export function initTest(
       new PgPool({
         ...DB_CONNECT_INFO,
         maxCount: poolSize,
-        maxPipeline: 100,
+        defaultMaxPipeline: 0,
         create: async () => {
           const conn = await c({
             database: DB_CONNECT_INFO.database,
