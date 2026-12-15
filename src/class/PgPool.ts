@@ -223,8 +223,8 @@ export class PgPool
   begin(mode: TransactionMode): ITransaction {
     return new Transaction(this.#getSession(), this.#onRelease, mode);
   }
-  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<GetObjectRow<T>> {
-    return new Cursor<GetObjectRow<T>>(this.#getSession(), this.#onRelease, queryable, options);
+  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
+    return new Cursor<T>(this.#getSession(), this.#onRelease, queryable, options);
   }
   queryMultiple<T extends any[] = unknown[]>(
     queryable: QueryableStatements,

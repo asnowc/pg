@@ -103,7 +103,7 @@ export class PgDbQueryPool extends DbQueryPool implements AsyncDisposable {
   ): Promise<DbCursor<T>> {
     const preparedStatement = new PreparedStatement(sqlLikeToString(sql));
     const conn = await this.#pool.get();
-    const cursor = conn.open({ preparedStatement, decoder: LEGACY_DECODER_MAP }) as Cursor<T>;
+    const cursor = conn.open({ preparedStatement, decoder: LEGACY_DECODER_MAP });
     const poolConn = createDbPoolConnection(
       new LegacyPgConnection(conn),
       () => this.#pool.release(conn),

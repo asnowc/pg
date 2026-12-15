@@ -16,7 +16,6 @@ export interface QueryInfoReader {
    */
   execute(): Promise<void>;
 }
-
 /**
  * 延迟执行的扩展查询结果读取器。
  *
@@ -36,31 +35,54 @@ export interface QueryInfoReader {
  */
 export interface QueryReader<T extends RowDefined = RowDefined>
   extends AsyncIterable<GetObjectRow<T>>, QueryInfoReader {
+  // 不用复复用 GetObjectRow，是为了能直接通过编辑器看到类型明细
   /**
    * 读取并返回所有结果行。
    *
    * @returns 本次查询返回的所有行。
    */
-  rows(): Promise<GetObjectRow<T>[]>;
+  rows(): Promise<
+    {
+      [P in T[number] as P[0]]: P[1];
+    }[]
+  >;
   /**
    * 读取第一行结果。
    *
    * @returns 第一行；查询未返回任何行时为 `null`。
    */
-  firstRow(): Promise<GetObjectRow<T> | null>;
+  firstRow(): Promise<
+    | {
+        [P in T[number] as P[0]]: P[1];
+      }
+    | null
+  >;
   /**
    * 读取完整的查询结果，包括行、字段信息、通知和受影响行数。
    *
    * @returns 本次查询的完整结果。
    */
-  results(): Promise<QueryResult<GetObjectRow<T>>>;
+  results(): Promise<
+    QueryResult<{
+      [P in T[number] as P[0]]: P[1];
+    }>
+  >;
   /**
    * 以指定字段的值为键，读取所有行并构建映射。
    *
    * @param key 用作映射键的字段名。
    * @returns 键为字段值、值为对应行的 `Map`。
    */
-  map<K extends keyof GetObjectRow<T>>(key: K): Promise<Map<GetObjectRow<T>[K], GetObjectRow<T>>>;
+  map<K extends keyof GetObjectRow<T>>(
+    key: K,
+  ): Promise<
+    Map<
+      GetObjectRow<T>[K],
+      {
+        [P in T[number] as P[0]]: P[1];
+      }
+    >
+  >;
 
   /**
    * 返回按行读取结果的异步迭代器。
@@ -73,7 +95,13 @@ export interface QueryReader<T extends RowDefined = RowDefined>
    * }
    * ```
    */
-  [Symbol.asyncIterator](): AsyncGenerator<GetObjectRow<T>, QueryResultInfo, void>;
+  [Symbol.asyncIterator](): AsyncGenerator<
+    {
+      [P in T[number] as P[0]]: P[1];
+    },
+    QueryResultInfo,
+    void
+  >;
 }
 
 /**

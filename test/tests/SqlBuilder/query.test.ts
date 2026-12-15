@@ -11,6 +11,7 @@ test("模板字符串查询", async ({ conn }) => {
       ${null}::text AS nullable,
       ${""}::text AS empty,
       ${"123"}::int AS number`;
+  const result = await conn.query(statement).firstRow();
 
   await expect(conn.query(statement).firstRow()).resolves.toEqual({
     value: 42,

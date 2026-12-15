@@ -4,7 +4,7 @@ import type { Cursor } from "@/interface/Query.ts";
 
 export class PgCursor<T> extends DbCursor<T> {
   constructor(
-    cursor: Cursor<T>,
+    cursor: Cursor<any>,
     conn: DbPoolConnection,
     readonly defaultChunkSize = 20,
   ) {
@@ -13,14 +13,14 @@ export class PgCursor<T> extends DbCursor<T> {
     this.#conn = conn;
   }
   #conn?: DbPoolConnection;
-  #cursor: Cursor<T>;
+  #cursor: Cursor<any>;
   #pending?: Promise<unknown>;
   // implement
   read(maxSize: number = this.defaultChunkSize): Promise<T[]> {
     if (this.#pending) return Promise.reject(new ParallelQueryError());
     const promise = this.#cursor.readRows(maxSize).finally(() => (this.#pending = undefined));
     this.#pending = promise;
-    return promise;
+    return promise as Promise<T[]>;
   }
   // implement
   async close(): Promise<void> {

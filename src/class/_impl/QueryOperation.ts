@@ -52,8 +52,8 @@ export class QueryOperation
   begin(mode: TransactionMode): ITransaction {
     return new Transaction(this.#transferSession(), this.#release, mode);
   }
-  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<GetObjectRow<T>> {
-    return new Cursor<GetObjectRow<T>>(this.#transferSession(), this.#release, queryable, options);
+  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
+    return new Cursor<T>(this.#transferSession(), this.#release, queryable, options);
   }
 
   queryMultiple<T extends any[] = unknown[]>(

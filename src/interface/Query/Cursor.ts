@@ -1,6 +1,6 @@
 import type { QueryableStatement } from "@/class/Queryable.ts";
 import { QueryOptions } from "./Query.ts";
-import { GetObjectRow, RowDefined, QueryResultInfo } from "./Common.ts";
+import { RowDefined, QueryResultInfo } from "./Common.ts";
 
 /**
  * @public
@@ -25,13 +25,13 @@ export type CursorQueryOperation = {
    * }
    * ```
    */
-  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): Cursor<GetObjectRow<T>>;
+  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): Cursor<T>;
 };
 /**
  * @public
  * @since 0.3.0
  */
-export interface Cursor<T> extends AsyncDisposable {
+export interface Cursor<T extends RowDefined = RowDefined> extends AsyncDisposable {
   /**
    * 已从 PostgreSQL 服务端读取的行数。
    *
@@ -79,7 +79,11 @@ export interface Cursor<T> extends AsyncDisposable {
    * ```
    * @since 0.3.0
    */
-  readRows(maxRows: number): Promise<T[]>;
+  readRows(maxRows: number): Promise<
+    {
+      [P in T[number] as P[0]]: P[1];
+    }[]
+  >;
 
   /**
    * 读取下一批行数据，并返回本次读取的结果信息。
@@ -90,7 +94,11 @@ export interface Cursor<T> extends AsyncDisposable {
    * @param maxRows 本次最多读取的行数，必须为大于 `0` 的整数。
    * @returns 包含本次读取结果的对象；`hasMore` 为 `true` 时表示还有更多数据。
    */
-  read(maxRows: number): Promise<CursorReadResult<T>>;
+  read(maxRows: number): Promise<
+    CursorReadResult<{
+      [P in T[number] as P[0]]: P[1];
+    }>
+  >;
 
   /**
    * 按批次读取行数据，并逐行产出。
@@ -99,7 +107,9 @@ export interface Cursor<T> extends AsyncDisposable {
    * @param batchRows 每批最多读取的行数，必须为大于 `0` 的整数。
    * @returns 按读取顺序逐行产出结果的异步可迭代对象。
    */
-  eachRow(batchRows: number): AsyncIterable<T>;
+  eachRow(batchRows: number): AsyncIterable<{
+    [P in T[number] as P[0]]: P[1];
+  }>;
 }
 
 export type CursorReadResult<T> = Pick<QueryResultInfo, "fields" | "notices"> & {

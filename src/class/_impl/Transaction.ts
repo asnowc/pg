@@ -73,8 +73,8 @@ export default class Transaction implements ITransaction {
     return new QueryReader(this.#getStateStrict, () => {}, queryable, options);
   }
 
-  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<GetObjectRow<T>> {
-    return new Cursor<GetObjectRow<T>>(this.#transferState(), (session) => (this.#locked = false), queryable, options);
+  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
+    return new Cursor<T>(this.#transferState(), (session) => (this.#locked = false), queryable, options);
   }
 
   async savePoint(name: string): Promise<void> {

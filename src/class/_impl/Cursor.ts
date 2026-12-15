@@ -1,4 +1,4 @@
-import { Cursor as ICursor, QueryOptions, CursorReadResult } from "@/interface/Query.ts";
+import { Cursor as ICursor, QueryOptions, CursorReadResult, RowDefined, GetObjectRow } from "@/interface/Query.ts";
 import { PgSession } from "@/protocol/PgSession.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { HandleUnavailableError, PgSessionRecoverableError } from "@/internal/error.ts";
@@ -7,7 +7,7 @@ import type { QueryableStatement } from "../Queryable.ts";
 import { PgDatabaseError } from "@/error.ts";
 import { ClosingState } from "@/internal/ResultState.ts";
 
-export default class Cursor<T> implements ICursor<T> {
+export default class Cursor<T extends RowDefined> implements ICursor<T> {
   constructor(
     session: MaybePromise<PgSession>,
     private readonly onRelease: (writer: PgSession) => void,
@@ -50,11 +50,11 @@ export default class Cursor<T> implements ICursor<T> {
     if (this.#state instanceof Error) throw new Error("Cursor read failed", { cause: this.#state });
     await this.#state;
   }
-  readRows(maxRows: number): Promise<T[]> {
+  readRows(maxRows: number): Promise<GetObjectRow<T>[]> {
     return this.read(maxRows).then((res) => res.rows);
   }
   rowsRead = 0;
-  async read(maxRows: number): Promise<CursorReadResult<T>> {
+  async read(maxRows: number): Promise<CursorReadResult<GetObjectRow<T>>> {
     checkMaxRow(maxRows);
     const session = await this.#startRead();
     if (!session) {
@@ -70,9 +70,9 @@ export default class Cursor<T> implements ICursor<T> {
    *   - 可恢复错误：游标会被标记为错误状态并释放连接
    *   - 不可恢复错误：游标会被销毁，连接也会被销毁
    */
-  #read(maxRows: number, session: PgSession): Promise<CursorReadResult<T>> {
+  #read(maxRows: number, session: PgSession): Promise<CursorReadResult<GetObjectRow<T>>> {
     //! 当前并发执行 read 会导致回调被覆盖，所以不能并行 read()，且并行 read 在游标中无意义
-    const promise = new Promise<CursorReadResult<T>>((resolve, reject) => {
+    const promise = new Promise<CursorReadResult<GetObjectRow<T>>>((resolve, reject) => {
       const error = this.#portal.error;
       if (error) return reject(error);
 
@@ -110,14 +110,14 @@ export default class Cursor<T> implements ICursor<T> {
     });
   }
 
-  async *eachRow(batchRows: number): AsyncIterable<T> {
+  async *eachRow(batchRows: number): AsyncIterable<GetObjectRow<T>> {
     checkMaxRow(batchRows);
     const session = await this.#startRead();
     if (!session) {
       this.#locked = false;
       throw new HandleUnavailableError("Cursor is closed");
     }
-    let result: CursorReadResult<T>;
+    let result: CursorReadResult<GetObjectRow<T>>;
     try {
       do {
         result = await this.#read(batchRows, session);
