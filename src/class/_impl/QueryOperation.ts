@@ -1,4 +1,6 @@
 import type {
+  GetObjectRow,
+  RowDefined,
   Cursor as ICursor,
   CursorQueryOperation,
   MultipleQueryInfoReader,
@@ -38,17 +40,20 @@ export class QueryOperation
   #getSession: () => MaybePromise<PgSession>;
   #release: (session: PgSession) => void;
 
-  query<T>(queryable: QueryableStatement<T>, options?: QueryOptions): IQueryReader<T>;
+  query<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): IQueryReader<T>;
   query(queryable: SqlStatement, options?: QueryOptions): QueryInfoReader;
-  query<T>(queryable: SqlStatement | QueryableStatement<T>, options?: QueryOptions): IQueryReader<T> {
+  query<T extends RowDefined>(
+    queryable: SqlStatement | QueryableStatement<T>,
+    options?: QueryOptions,
+  ): IQueryReader<T> {
     return new QueryReader(this.#getSession, (session) => session.queryWriter.sync(), queryable, options);
   }
 
   begin(mode: TransactionMode): ITransaction {
     return new Transaction(this.#transferSession(), this.#release, mode);
   }
-  open<T>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
-    return new Cursor<T>(this.#transferSession(), this.#release, queryable, options);
+  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<GetObjectRow<T>> {
+    return new Cursor<GetObjectRow<T>>(this.#transferSession(), this.#release, queryable, options);
   }
 
   queryMultiple<T extends any[] = unknown[]>(

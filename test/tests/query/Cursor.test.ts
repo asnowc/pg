@@ -5,7 +5,7 @@ import { getRejectError } from "@test/utils/error.ts";
 import { describe } from "node:test";
 
 test("按批 read() 并在完成后归还连接", async ({ conn }) => {
-  const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  const cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
   let result: CursorReadResult<any>;
 
   result = await cursor.read(1);
@@ -31,7 +31,7 @@ test("按批 read() 并在完成后归还连接", async ({ conn }) => {
   } satisfies Partial<CursorReadResult<any>>);
 });
 test("按批 readRows() 并在完成后归还连接", async ({ conn }) => {
-  const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  const cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
 
   await expect(cursor.readRows(1)).resolves.toEqual([{ value: 1 }]);
   expect(cursor.rowsRead).toBe(1);
@@ -40,7 +40,7 @@ test("按批 readRows() 并在完成后归还连接", async ({ conn }) => {
   await expect(cursor.readRows(1), "游标关闭后再调用 readRows() 会返回空数组").resolves.toEqual([]);
 });
 test("并行 read() 应抛出异常", async ({ conn }) => {
-  const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  const cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
   const r1 = cursor.readRows(1);
   const r2 = cursor.read(2);
   await Promise.all([
@@ -52,7 +52,7 @@ test("并行 read() 应抛出异常", async ({ conn }) => {
   expect(error, "异常应包含正确的堆栈信息").stackIncludeFile(import.meta.filename);
 });
 test("显式关闭游标会归还连接且重复关闭安全", async ({ conn }) => {
-  const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  const cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
 
   await expect(cursor.readRows(1)).resolves.toEqual([{ value: 1 }]);
   const closePromise = cursor.close();
@@ -64,14 +64,14 @@ test("显式关闭游标会归还连接且重复关闭安全", async ({ conn }) 
   await expect(conn.query(`SELECT 4`).rowCount()).resolves.toBe(1);
 });
 test("异步迭代完整读取", async ({ pool }) => {
-  const cursor = await pool.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+  const cursor = await pool.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
 
   await expect(Array.fromAsync(cursor.eachRow(1))).resolves.toEqual([{ value: 1 }, { value: 2 }, { value: 3 }]);
   expect(cursor.rowsRead).toBe(3);
   expect(cursor.closed).toBe(true);
 });
 test("异步迭代提前退出会关闭游标", async ({ conn }) => {
-  const cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 4) AS value`);
+  const cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 4) AS value`);
 
   for await (const row of cursor.eachRow(1)) {
     expect(row).toEqual({ value: 1 });
@@ -83,14 +83,14 @@ test("异步迭代提前退出会关闭游标", async ({ conn }) => {
   await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
 });
 test("打开后立即关闭", async ({ conn }) => {
-  const cursor = conn.open<{ value: number }>(sql`SELECT 1`);
+  const cursor = conn.open<[["value", number]]>(sql`SELECT 1`);
   await cursor.close();
   expect(cursor.closed).toBe(true);
   await expect(conn.query(`SELECT 1`).rowCount()).resolves.toBe(1);
 });
 test("Symbol.asyncDispose() 关闭游标", async ({ conn }) => {
   {
-    await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+    await using cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
     await cursor.readRows(1);
   }
   await expect(conn.query(`SELECT 1`).rowCount()).resolves.toBe(1);
@@ -107,7 +107,7 @@ describe("edge cases for Cursor", function () {
   });
   test("Symbol.asyncDispose() 游标关闭失败会抛出异常", async ({ conn }) => {
     const exec = async () => {
-      await using cursor = conn.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+      await using cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
       await cursor.readRows(1);
       conn.destroy();
     };
@@ -120,7 +120,7 @@ describe("edge cases for Cursor", function () {
     await expect(conn.query("SELECT 1").rowCount()).resolves.toBe(1);
   });
   test("无效的读取行数", async ({ pool }) => {
-    await using cursor = await pool.open<{ value: number }>(sql`SELECT generate_series(1, 3) AS value`);
+    await using cursor = await pool.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
     await expect(cursor.read(0)).rejects.toThrow();
     await expect(cursor.read(-1)).rejects.toThrow();
     await expect(cursor.read(1.5)).rejects.toThrow();

@@ -21,14 +21,14 @@ test("execute() 可以执行不返回行的语句", async ({ conn }) => {
 });
 
 test("rows() 返回所有行", async ({ conn }) => {
-  const statement = sql<{ value: number }>`SELECT 3 AS value`;
+  const statement = sql<[["value", number]]>`SELECT 3 AS value`;
   const result = await conn.query(statement).rows();
   expect(result).toEqual([{ value: 3 }]);
   expectTypeOf(result).toEqualTypeOf<Array<{ value: number }>>();
   await expect(conn.query(sql`SELECT 1 AS value WHERE false`).rows()).resolves.toEqual([]);
 });
 test("firstRow() 返回首行", async ({ conn }) => {
-  const result = await conn.query<{ value: number }>(sql`SELECT 3 AS value`).firstRow();
+  const result = await conn.query<[["value", number]]>(sql`SELECT 3 AS value`).firstRow();
   expect(result).toEqual({ value: 3 });
   expectTypeOf(result).toEqualTypeOf<{ value: number } | null>();
 
@@ -41,7 +41,9 @@ test("rowCount() 返回 CommandComplete 中的行数", async ({ conn }) => {
   await expect(conn.query("CREATE TEMP TABLE t(t1 VARCHAR)").rowCount()).resolves.toBe(0);
 });
 test("results() 返回行、字段和完成信息", async ({ conn }) => {
-  const result = await conn.query<{ value: number; label: string }>(sql`SELECT 7 AS value, 'seven' AS label`).results();
+  const result = await conn
+    .query<[["value", number], ["label", string]]>(sql`SELECT 7 AS value, 'seven' AS label`)
+    .results();
 
   expect(result.rows).toEqual([{ value: 7, label: "seven" }]);
   expect(result.rowCount).toBe(1);
@@ -54,7 +56,7 @@ test("results() 返回行、字段和完成信息", async ({ conn }) => {
 
 test("getMap() 使用指定字段构建映射", async ({ conn }) => {
   const rows = await conn
-    .query<{ id: number; value: string }>(sql`SELECT * FROM (VALUES (1, 'one'), (2, 'two')) AS values(id, value)`)
+    .query<[["id", number], ["value", string]]>(sql`SELECT * FROM (VALUES (1, 'one'), (2, 'two')) AS values(id, value)`)
     .map("id");
   expect(rows).toEqual(
     new Map([
@@ -65,12 +67,12 @@ test("getMap() 使用指定字段构建映射", async ({ conn }) => {
 });
 
 test("异步迭代逐行返回数据并返回完成信息", async ({ conn }) => {
-  const iterator = conn.query<{ value: number }>(sql`SELECT generate_series(1, 2) AS value`)[Symbol.asyncIterator]();
+  const iterator = conn.query<[["value", number]]>(sql`SELECT generate_series(1, 2) AS value`)[Symbol.asyncIterator]();
   await expect(iterator.next()).resolves.toEqual({ done: false, value: { value: 1 } });
   await expect(iterator.next()).resolves.toEqual({ done: false, value: { value: 2 } });
   await expect(iterator.next()).resolves.toMatchObject({ done: true, value: { rowCount: 2, notices: [] } });
 
-  const list = await Array.fromAsync(conn.query<{ value: number }>(sql`SELECT generate_series(1, 2) AS value`));
+  const list = await Array.fromAsync(conn.query<[["value", number]]>(sql`SELECT generate_series(1, 2) AS value`));
   expect(list).toEqual([{ value: 1 }, { value: 2 }]);
 });
 

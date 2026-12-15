@@ -1,3 +1,5 @@
+import type { GetArrayRow, GetObjectRow } from "@/interface/Query.ts";
+import type { QueryableStatement } from "./Queryable.ts";
 import type { JsDataEncodeDefined } from "@/interface/js_data_encoder.ts";
 import { calcCStringByteLength } from "@/internal/string.ts";
 import { NullByteError } from "@/internal/error.ts";
@@ -66,7 +68,14 @@ const textDecoder = new TextDecoder();
  * @public
  * @since 0.3.0
  */
-export type InferQueryResult<T> = T extends { __infer?(value: infer P): unknown } ? P : unknown;
+export type InferQueryObjectRow<T> = T extends QueryableStatement<infer R> ? GetObjectRow<R> : unknown;
+
+/** 
+ * 推断查询结果的数组行类型
+ * @public
+ * @since 0.3.0
+ */
+export type InferQueryArrayRow<T> = T extends QueryableStatement<infer R> ? GetArrayRow<R> : unknown;
 
 function templateStringsArrayToTemplate(chunks: ReadonlyArray<string>) {
   let template = chunks[0];

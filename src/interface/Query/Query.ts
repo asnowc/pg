@@ -1,6 +1,6 @@
 import type { QueryableStatement, QueryableStatements } from "@/class/Queryable.ts";
 import type { MultipleQueryReader, MultipleQueryInfoReader, QueryReader, QueryInfoReader } from "./QueryReader.ts";
-import type { SqlStatement, SqlStatements } from "./Common.ts";
+import type { RowDefined, SqlStatement, SqlStatements } from "./Common.ts";
 
 /**
  * 查询选项。
@@ -33,7 +33,7 @@ export interface SingleQueryOperation {
    * const rows = await conn.query(statement).rows();
    * ```
    */
-  query<T>(queryable: QueryableStatement<T>, options?: QueryOptions): QueryReader<T>;
+  query<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): QueryReader<T>;
   /**
    * 这不会返回行数据
    */

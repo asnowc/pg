@@ -98,7 +98,7 @@ export const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
 
 export async function getPublicTestTableById(conn: SingleQueryOperation, id: string | number): Promise<string | null> {
   const statement = sql.create(`SELECT * FROM ${PUBLIC_TABLE.name} WHERE ${PUBLIC_TABLE.columns.id} = '${id}'`);
-  const result = await conn.query<{ id: number; c: string }>(statement).firstRow();
+  const result = await conn.query<[["id", number], ["c", string]]>(statement).firstRow();
   if (!result) return result;
   return result.c;
 }
@@ -111,7 +111,7 @@ export function createPublicTestTable(conn: SingleQueryOperation) {
 }
 export function insetPublicTable(data: string[]) {
   const values = data.map((d) => `('${d}')`).join(",");
-  return sql.create<{ id: number; c: string }>(
+  return sql.create<[["id", number], ["c", string]]>(
     `INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`,
   );
 }

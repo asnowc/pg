@@ -1,4 +1,10 @@
-import type { QueryResultInfo, QueryReader as IQueryReader, QueryResult } from "@/interface/Query.ts";
+import type {
+  GetObjectRow,
+  QueryReader as IQueryReader,
+  QueryResult,
+  QueryResultInfo,
+  RowDefined,
+} from "@/interface/Query.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { PgSession, StatementPortal, isQueryableStatement, PortalSuccessResult } from "@/protocol.ts";
 import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
@@ -7,11 +13,11 @@ import { HandleUnavailableError } from "@/internal/error.ts";
 import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
 
 export type GetPgSession = () => MaybePromise<PgSession>;
-export default class QueryReader<T = unknown> implements IQueryReader<T> {
+export default class QueryReader<T extends RowDefined = RowDefined> implements IQueryReader<T> {
   constructor(
     getSession: GetPgSession,
     onRelease: (session: PgSession) => void,
-    queryable: SqlStatement | QueryableStatement,
+    queryable: SqlStatement | QueryableStatement<T>,
     options?: QueryOptions,
   ) {
     this.#portal = new StatementPortal(queryable, options);
@@ -23,7 +29,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     }
   }
   #onRelease: (session: PgSession) => void;
-  #portal: StatementPortal<any>;
+  #portal: StatementPortal<GetObjectRow<T>>;
   #getSession?: GetPgSession;
   #send<T>(handler: (session: PgSession) => Promise<T>) {
     const getSession = this.#getSession;
@@ -54,7 +60,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     return { rowCount, notices, fields };
   }
 
-  async results(): Promise<QueryResult<T>> {
+  async results(): Promise<QueryResult<GetObjectRow<T>>> {
     const rowCount = await this.#send(({ queryWriter }) => {
       return new Promise<PortalSuccessResult>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal);
@@ -64,11 +70,11 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     const { rows, notices, fields = [] } = this.#portal;
     return { rowCount, rows, notices, fields };
   }
-  async rows(): Promise<T[]> {
+  async rows(): Promise<GetObjectRow<T>[]> {
     const { rows } = await this.results();
     return rows;
   }
-  async firstRow(): Promise<T | null> {
+  async firstRow(): Promise<GetObjectRow<T> | null> {
     await this.#send(({ queryWriter }) => {
       return new Promise<PortalSuccessResult | void>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal, 1);
@@ -79,8 +85,8 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     return this.#portal.rows[0] ?? null;
   }
 
-  async map<K extends keyof T>(key: K): Promise<Map<T[K], T>> {
-    const map = new Map<T[K], T>();
+  async map<K extends keyof GetObjectRow<T>>(key: K): Promise<Map<GetObjectRow<T>[K], GetObjectRow<T>>> {
+    const map = new Map<GetObjectRow<T>[K], GetObjectRow<T>>();
     for await (const item of this) {
       map.set(item[key], item);
     }
@@ -90,7 +96,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     await this.info();
   }
 
-  async *[Symbol.asyncIterator](): AsyncGenerator<T, QueryResultInfo, void> {
+  async *[Symbol.asyncIterator](): AsyncGenerator<GetObjectRow<T>, QueryResultInfo, void> {
     const { rows, notices, rowCount, fields } = await this.results();
     yield* rows;
     return { rowCount, notices, fields };

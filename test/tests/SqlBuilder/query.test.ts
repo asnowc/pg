@@ -3,12 +3,7 @@ import { test } from "@test/fixtures/db_connect.ts";
 import { createSqlBuilder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1 } from "@asla/pg";
 const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
 
-type QueryResult = {
-  value: number;
-  nullable: string | null;
-  empty: string;
-  number: number;
-};
+type QueryResult = [["value", number], ["nullable", string | null], ["empty", string], ["number", number]];
 test("模板字符串查询", async ({ conn }) => {
   const statement = sql<QueryResult>`
     SELECT 

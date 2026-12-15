@@ -1,4 +1,6 @@
 import type {
+  GetObjectRow,
+  RowDefined,
   Cursor as ICursor,
   QueryOptions,
   QueryReader as IQueryReader,
@@ -64,12 +66,15 @@ export default class Transaction implements ITransaction {
     return session;
   }
 
-  query<T>(queryable: SqlStatement | QueryableStatement, options?: QueryOptions): IQueryReader<T> {
+  query<T extends RowDefined>(
+    queryable: SqlStatement | QueryableStatement<T>,
+    options?: QueryOptions,
+  ): IQueryReader<T> {
     return new QueryReader(this.#getStateStrict, () => {}, queryable, options);
   }
 
-  open<T>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
-    return new Cursor<T>(this.#transferState(), (session) => (this.#locked = false), queryable, options);
+  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<GetObjectRow<T>> {
+    return new Cursor<GetObjectRow<T>>(this.#transferState(), (session) => (this.#locked = false), queryable, options);
   }
 
   async savePoint(name: string): Promise<void> {

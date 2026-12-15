@@ -1,4 +1,4 @@
-import { QueryResultInfo, QueryResult } from "./Common.ts";
+import type { GetObjectRow, QueryResultInfo, QueryResult, RowDefined } from "./Common.ts";
 
 /**
  * 执行单条查询，不读取结果行。
@@ -34,32 +34,33 @@ export interface QueryInfoReader {
  * @public
  * @since 0.3.0
  */
-export interface QueryReader<T> extends AsyncIterable<T>, QueryInfoReader {
+export interface QueryReader<T extends RowDefined = RowDefined>
+  extends AsyncIterable<GetObjectRow<T>>, QueryInfoReader {
   /**
    * 读取并返回所有结果行。
    *
    * @returns 本次查询返回的所有行。
    */
-  rows(): Promise<T[]>;
+  rows(): Promise<GetObjectRow<T>[]>;
   /**
    * 读取第一行结果。
    *
    * @returns 第一行；查询未返回任何行时为 `null`。
    */
-  firstRow(): Promise<T | null>;
+  firstRow(): Promise<GetObjectRow<T> | null>;
   /**
    * 读取完整的查询结果，包括行、字段信息、通知和受影响行数。
    *
    * @returns 本次查询的完整结果。
    */
-  results(): Promise<QueryResult<T>>;
+  results(): Promise<QueryResult<GetObjectRow<T>>>;
   /**
    * 以指定字段的值为键，读取所有行并构建映射。
    *
    * @param key 用作映射键的字段名。
    * @returns 键为字段值、值为对应行的 `Map`。
    */
-  map<K extends keyof T>(key: K): Promise<Map<T[K], T>>;
+  map<K extends keyof GetObjectRow<T>>(key: K): Promise<Map<GetObjectRow<T>[K], GetObjectRow<T>>>;
 
   /**
    * 返回按行读取结果的异步迭代器。
@@ -72,7 +73,7 @@ export interface QueryReader<T> extends AsyncIterable<T>, QueryInfoReader {
    * }
    * ```
    */
-  [Symbol.asyncIterator](): AsyncGenerator<T, QueryResultInfo, void>;
+  [Symbol.asyncIterator](): AsyncGenerator<GetObjectRow<T>, QueryResultInfo, void>;
 }
 
 /**

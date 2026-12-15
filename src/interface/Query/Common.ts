@@ -42,3 +42,22 @@ export interface QueryResult<T> extends QueryResultInfo {
   /** 当前结果集已读取的行。   */
   rows: T[];
 }
+/**
+ * @public
+ * @since 0.3.0
+ */
+export type RowDefined = readonly [string, unknown][];
+/**
+ * @public
+ * @since 0.3.0
+ */
+export type GetObjectRow<T extends RowDefined> = {
+  [P in T[number] as P[0]]: P[1];
+};
+/**
+ * @public
+ * @since 0.3.0
+ */
+export type GetArrayRow<T extends RowDefined> = {
+  [K in keyof T]: T[K][1];
+};

@@ -4,10 +4,10 @@ import { JsDataEncodeDefined, JSDataEncoderMap } from "@/interface/js_data_encod
 import { getJsDataEncoder } from "./js_data_encoder.ts";
 import { PgColumnDataDecoder, PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
 import { NoDecoderError } from "@/internal/error.ts";
-import { FieldInfo } from "@/interface/Query.ts";
+import type { FieldInfo, RowDefined } from "@/interface/Query.ts";
 import { getPgDataDecoder } from "./pg_data_decoder.ts";
 
-export let createQueryableTemplateStatement: <T>(
+export let createQueryableTemplateStatement: <T extends RowDefined>(
   chunks: readonly string[],
   args: unknown[],
   encoderMap: JSDataEncoderMap,
@@ -19,8 +19,8 @@ export let createQueryableTemplateStatement: <T>(
  * @public
  * @since 0.3.0
  */
-export class QueryableTemplateStatement<T = unknown> implements QueryableStatement<T> {
-  static #createQueryableTemplateStatement<T>(
+export class QueryableTemplateStatement<T extends RowDefined = RowDefined> implements QueryableStatement<T> {
+  static #createQueryableTemplateStatement<T extends RowDefined>(
     chunks: ReadonlyArray<string>,
     args: unknown[],
     encoderMap: JSDataEncoderMap,
@@ -45,7 +45,7 @@ export class QueryableTemplateStatement<T = unknown> implements QueryableStateme
     this.#chunks = init.chunks;
     this.#decoderMap = decoderMap;
   }
-  preparedStatement: PreparedStatement;
+  readonly preparedStatement: PreparedStatement;
   __infer?(value: T): void;
   #decoderMap: ReadonlyMap<number, PgColumnDecoder<unknown>>;
   #chunks: ReadonlyArray<string>;

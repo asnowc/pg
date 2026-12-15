@@ -1,3 +1,4 @@
+import type { RowDefined } from "@/interface/Query.ts";
 import type { JSDataEncoderMap } from "@/interface/js_data_encoder.ts";
 import { createQueryableTemplateStatement, QueryableTemplateStatement } from "./QueryableTemplateStatement.ts";
 import { PgColumnDecoder } from "@/interface/pg_data_decoder.ts";
@@ -18,9 +19,9 @@ import { getPgDataDecoder } from "./pg_data_decoder.ts";
  * @since 0.2.5
  */
 export interface SqlGenerator extends SqlGeneratorPrototype {
-  <T = unknown>(chunks: TemplateStringsArray, ...args: unknown[]): QueryableTemplateStatement<T>;
+  <T extends RowDefined = RowDefined>(chunks: TemplateStringsArray, ...args: unknown[]): QueryableTemplateStatement<T>;
   raw(value: string): String;
-  create<T = unknown>(value: string): QueryableTemplateStatement<T>;
+  create<T extends RowDefined = RowDefined>(value: string): QueryableTemplateStatement<T>;
   multiple(value: string): QueryableStatements;
 }
 /**
@@ -58,7 +59,10 @@ export function createSqlBuilder(
   if (!(decoderMap instanceof Map)) {
     throw new TypeError("No decoder map provided");
   }
-  function sqlBuilder<T = unknown>(chunks: TemplateStringsArray, ...args: unknown[]): QueryableTemplateStatement<T> {
+  function sqlBuilder<T extends RowDefined = RowDefined>(
+    chunks: TemplateStringsArray,
+    ...args: unknown[]
+  ): QueryableTemplateStatement<T> {
     return createQueryableTemplateStatement<T>(chunks, args, encoderMap, decoderMap);
   }
   sqlBuilder.raw = sqlGeneratorPrototype.raw;

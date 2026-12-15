@@ -1,6 +1,6 @@
 import type { QueryableStatement } from "@/class/Queryable.ts";
 import { QueryOptions } from "./Query.ts";
-import { QueryResultInfo } from "./Common.ts";
+import { GetObjectRow, RowDefined, QueryResultInfo } from "./Common.ts";
 
 /**
  * @public
@@ -25,7 +25,7 @@ export type CursorQueryOperation = {
    * }
    * ```
    */
-  open<T>(queryable: QueryableStatement<T>, options?: QueryOptions): Cursor<T>;
+  open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): Cursor<GetObjectRow<T>>;
 };
 /**
  * @public

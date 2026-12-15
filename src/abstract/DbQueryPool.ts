@@ -4,7 +4,12 @@ import type { DbPool, DbPoolConnection, DbTransaction, SqlLike } from "./interfa
 import type { QueryRowsResult } from "./DbQueryBase.ts";
 import type { SqlStatementDataset } from "./external.ts";
 import type { TransactionMode } from "@/interface/Query.ts";
-import { InferQueryResult } from "@/class/PreparedStatement.ts";
+
+/**
+ * @public
+ * @deprecated 旧查询结果推断类型将在后续版本移除。
+ */
+export type InferQueryResult<T> = T extends { __infer?(value: infer P): unknown } ? P : unknown;
 
 /**
  * @public

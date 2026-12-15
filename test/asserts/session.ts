@@ -27,7 +27,7 @@ expect.extend({
     if (session.processId === null) throw new Error("Cannot inspect a PgSession without a process ID");
     await using observer = await createConn();
     const status = await observer
-      .query<{ in_transaction: boolean }>(
+      .query<[["in_transaction", boolean]]>(
         sql`SELECT xact_start IS NOT NULL AS in_transaction FROM pg_stat_activity WHERE pid = ${session.processId}`,
       )
       .firstRow();

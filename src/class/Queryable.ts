@@ -1,13 +1,13 @@
 import type { PgColumnDataDecoder, PgDataTypeDecoderMap } from "@/interface/pg_data_decoder.ts";
-import type { FieldInfo, SqlStatements } from "@/interface/Query.ts";
+import type { FieldInfo, RowDefined, SqlStatements } from "@/interface/Query.ts";
 import type { PreparedStatement } from "./PreparedStatement.ts";
 
 /**
- * 携带结果行类型和结果列解码器的单条预备语句。
+ * 携带结果列定义和结果列解码器的单条预备语句。
  * @public
  * @since 0.3.0
  */
-export interface QueryableStatement<T = unknown> {
+export interface QueryableStatement<T extends RowDefined = RowDefined> {
   readonly preparedStatement: PreparedStatement;
   __infer?(value: T): void;
   /** 为每个需要解码的结果列提供解码器。 */
