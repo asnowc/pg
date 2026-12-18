@@ -33,7 +33,10 @@ export interface SingleQueryOperation {
    * const rows = await conn.query(statement).rows();
    * ```
    */
-  query<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): QueryReader<T>;
+  query<T extends RowDefined>(
+    queryable: QueryableStatement<T>,
+    options?: QueryOptions,
+  ): QueryReader<{ [P in T[number] as P[0]]: P[1] }>;
   /**
    * 这不会返回行数据
    */
@@ -55,10 +58,7 @@ export interface MultipleQueryOperation {
    * @returns 可执行查询或读取结果集的单次消费对象。
    * @since 0.3.0
    */
-  queryMultiple<T extends any[] = unknown[]>(
-    queryable: QueryableStatements,
-    options?: QueryOptions,
-  ): MultipleQueryReader<T>;
+  queryMultiple(queryable: QueryableStatements, options?: QueryOptions): MultipleQueryReader;
   /** 创建延迟执行的简单查询，不读取结果集。 */
   queryMultiple(queryable: SqlStatements, options?: QueryOptions): MultipleQueryInfoReader;
 }

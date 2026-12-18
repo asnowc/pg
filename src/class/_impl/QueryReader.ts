@@ -1,10 +1,4 @@
-import type {
-  GetObjectRow,
-  QueryReader as IQueryReader,
-  QueryResult,
-  QueryResultInfo,
-  RowDefined,
-} from "@/interface/Query.ts";
+import type { GetObjectRow, QueryReader as IQueryReader, QueryResult, QueryResultInfo } from "@/interface/Query.ts";
 import { MaybePromise, processMaybePromise } from "@/internal/AsyncAble.ts";
 import { PgSession, StatementPortal, isQueryableStatement, PortalSuccessResult } from "@/protocol.ts";
 import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
@@ -13,11 +7,11 @@ import { HandleUnavailableError } from "@/internal/error.ts";
 import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
 
 export type GetPgSession = () => MaybePromise<PgSession>;
-export default class QueryReader<T extends RowDefined = RowDefined> implements IQueryReader<T> {
+export default class QueryReader<T = unknown> implements IQueryReader<T> {
   constructor(
     getSession: GetPgSession,
     onRelease: (session: PgSession) => void,
-    queryable: SqlStatement | QueryableStatement<T>,
+    queryable: SqlStatement | QueryableStatement,
     options?: QueryOptions,
   ) {
     this.#portal = new StatementPortal(queryable, options);
@@ -29,7 +23,7 @@ export default class QueryReader<T extends RowDefined = RowDefined> implements I
     }
   }
   #onRelease: (session: PgSession) => void;
-  #portal: StatementPortal<GetObjectRow<T>>;
+  #portal: StatementPortal<T>;
   #getSession?: GetPgSession;
   #send<T>(handler: (session: PgSession) => Promise<T>) {
     const getSession = this.#getSession;
@@ -60,7 +54,7 @@ export default class QueryReader<T extends RowDefined = RowDefined> implements I
     return { rowCount, notices, fields };
   }
 
-  async results(): Promise<QueryResult<GetObjectRow<T>>> {
+  async results(): Promise<QueryResult<T>> {
     const rowCount = await this.#send(({ queryWriter }) => {
       return new Promise<PortalSuccessResult>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal);
@@ -70,11 +64,17 @@ export default class QueryReader<T extends RowDefined = RowDefined> implements I
     const { rows, notices, fields = [] } = this.#portal;
     return { rowCount, rows, notices, fields };
   }
-  async rows(): Promise<GetObjectRow<T>[]> {
+  async rows(): Promise<T[]> {
     const { rows } = await this.results();
     return rows;
   }
-  async firstRow(): Promise<GetObjectRow<T> | null> {
+  async row(): Promise<T> {
+    const first = await this.rows();
+    if (first.length === 0) throw new Error("Expected exactly one row, but got none");
+    if (first.length > 1) throw new Error("Expected exactly one row, but got more than one");
+    return first[0];
+  }
+  async firstRow(): Promise<T | null> {
     await this.#send(({ queryWriter }) => {
       return new Promise<PortalSuccessResult | void>((resolve, reject) => {
         queryWriter.parseBindExecute(this.#portal, 1);
@@ -85,18 +85,23 @@ export default class QueryReader<T extends RowDefined = RowDefined> implements I
     return this.#portal.rows[0] ?? null;
   }
 
-  async map<K extends keyof GetObjectRow<T>>(key: K): Promise<Map<GetObjectRow<T>[K], GetObjectRow<T>>> {
-    const map = new Map<GetObjectRow<T>[K], GetObjectRow<T>>();
-    for await (const item of this) {
-      map.set(item[key], item);
-    }
-    return map;
+  async reduce<R>(callback: (accumulator: R, row: T) => R, initialValue: R): Promise<R> {
+    //TODO: 优化
+    const rows = await this.rows();
+    for await (const row of rows) initialValue = callback(initialValue, row);
+    return initialValue;
+  }
+  map<K extends keyof T>(key: K): Promise<Map<T[K], T>> {
+    return this.reduce((acc, item) => {
+      acc.set(item[key], item);
+      return acc;
+    }, new Map<T[K], T>());
   }
   async execute(): Promise<void> {
     await this.info();
   }
 
-  async *[Symbol.asyncIterator](): AsyncGenerator<GetObjectRow<T>, QueryResultInfo, void> {
+  async *[Symbol.asyncIterator](): AsyncGenerator<T, QueryResultInfo, void> {
     const { rows, notices, rowCount, fields } = await this.results();
     yield* rows;
     return { rowCount, notices, fields };

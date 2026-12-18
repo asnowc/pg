@@ -79,7 +79,7 @@ describe("事务查询", () => {
     {
       // 多语句查询也可以
       const [, b, c] = await conn
-        .queryMultiple<any[]>(
+        .queryMultiple(
           sql.multiple(`
           BEGIN;
           ${insetPublicTable(["p1"])};

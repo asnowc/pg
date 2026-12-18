@@ -1,5 +1,4 @@
 import type {
-  GetObjectRow,
   RowDefined,
   Cursor as ICursor,
   QueryOptions,
@@ -69,7 +68,7 @@ export default class Transaction implements ITransaction {
   query<T extends RowDefined>(
     queryable: SqlStatement | QueryableStatement<T>,
     options?: QueryOptions,
-  ): IQueryReader<T> {
+  ): IQueryReader<{ [P in T[number] as P[0]]: P[1] }> {
     return new QueryReader(this.#getStateStrict, () => {}, queryable, options);
   }
 

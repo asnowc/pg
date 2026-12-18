@@ -1,6 +1,5 @@
 import { createPgPoolConnection, PgPoolConnection, transferPgConnection } from "./PgConnection.ts";
 import {
-  GetObjectRow,
   RowDefined,
   Cursor as ICursor,
   CursorQueryOperation,
@@ -194,12 +193,15 @@ export class PgPool
     const session = await this.#getSession();
     return createPgPoolConnection(session, this.#onRelease);
   }
-  query<T extends RowDefined>(queryable: QueryableStatement<T>, options?: PoopQueryOptions): IQueryReader<T>;
-  query<T>(queryable: SqlStatement, options?: PoopQueryOptions): QueryInfoReader;
+  query<T extends RowDefined>(
+    queryable: QueryableStatement<T>,
+    options?: PoolQueryOptions,
+  ): IQueryReader<{ [P in T[number] as P[0]]: P[1] }>;
+  query<T>(queryable: SqlStatement, options?: PoolQueryOptions): QueryInfoReader;
   query<T extends RowDefined>(
     queryable: SqlStatement | QueryableStatement<T>,
-    options?: PoopQueryOptions,
-  ): IQueryReader<T> {
+    options?: PoolQueryOptions,
+  ): IQueryReader {
     const pipeline = options?.maxPipeline ?? this.#defaultMaxPipeline;
     if (pipeline > 1)
       return new QueryReader(
@@ -226,18 +228,12 @@ export class PgPool
   open<T extends RowDefined>(queryable: QueryableStatement<T>, options?: QueryOptions): ICursor<T> {
     return new Cursor<T>(this.#getSession(), this.#onRelease, queryable, options);
   }
-  queryMultiple<T extends any[] = unknown[]>(
-    queryable: QueryableStatements,
-    options?: QueryOptions,
-  ): IMultipleQueryReader<T>;
+  queryMultiple(queryable: QueryableStatements, options?: QueryOptions): IMultipleQueryReader;
   queryMultiple(queryable: SqlStatements, options?: QueryOptions): MultipleQueryInfoReader;
-  queryMultiple<T extends any[] = unknown[]>(
-    queryable: QueryableStatements | SqlStatements,
-    options?: QueryOptions,
-  ): IMultipleQueryReader<T> {
-    return new MultipleQueryReader<T>(this.#getSession, this.#onRelease, queryable, options);
+  queryMultiple(queryable: QueryableStatements | SqlStatements, options?: QueryOptions): IMultipleQueryReader {
+    return new MultipleQueryReader(this.#getSession, this.#onRelease, queryable, options);
   }
 }
-export type PoopQueryOptions = QueryOptions & {
+export type PoolQueryOptions = QueryOptions & {
   maxPipeline?: number;
 };

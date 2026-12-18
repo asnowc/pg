@@ -11,7 +11,7 @@ import { GetPgSession } from "./QueryReader.ts";
 import { PgDatabaseError } from "@/error.ts";
 import { QueryableStatements } from "../Queryable.ts";
 
-export default class MultipleQueryReader<T extends any[] = unknown[]> implements IMultipleQueryReader<T> {
+export default class MultipleQueryReader implements IMultipleQueryReader {
   constructor(
     getSession: GetPgSession,
     onRelease: (session: PgSession) => void,
@@ -40,9 +40,9 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
     this.#getSession = undefined;
     return processMaybePromise(session, exec);
   }
-  async all(): Promise<T[]> {
-    const results = await this.allResults();
-    return results.map((result) => result.rows) as T;
+  async all<T extends any[]>(): Promise<T[]> {
+    const results = await this.allResults<T>();
+    return results.map((result) => result.rows) as T[];
   }
   #query(session: PgSession): Promise<void> {
     return new Promise<void>((resolve, reject) => {
@@ -62,7 +62,7 @@ export default class MultipleQueryReader<T extends any[] = unknown[]> implements
       );
     });
   }
-  allResults(): Promise<QueryResult<T[number]>[]> {
+  allResults<T extends any[]>(): Promise<QueryResult<T[number]>[]> {
     return this.getSession((session) => {
       return new Promise<QueryResult<T[number]>[]>((resolve, reject) => {
         const items: QueryResult<any>[] = [];

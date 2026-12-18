@@ -1,4 +1,4 @@
-import type { GetObjectRow, QueryResultInfo, QueryResult, RowDefined } from "./Common.ts";
+import type { QueryResultInfo, QueryResult } from "./Common.ts";
 
 /**
  * 执行单条查询，不读取结果行。
@@ -16,6 +16,7 @@ export interface QueryInfoReader {
    */
   execute(): Promise<void>;
 }
+
 /**
  * 延迟执行的扩展查询结果读取器。
  *
@@ -33,56 +34,32 @@ export interface QueryInfoReader {
  * @public
  * @since 0.3.0
  */
-export interface QueryReader<T extends RowDefined = RowDefined>
-  extends AsyncIterable<GetObjectRow<T>>, QueryInfoReader {
+export interface QueryReader<T = unknown> extends QueryInfoReader {
   // 不用复复用 GetObjectRow，是为了能直接通过编辑器看到类型明细
   /**
    * 读取并返回所有结果行。
    *
    * @returns 本次查询返回的所有行。
    */
-  rows(): Promise<
-    {
-      [P in T[number] as P[0]]: P[1];
-    }[]
-  >;
+  rows(): Promise<T[]>;
   /**
    * 读取第一行结果。
    *
    * @returns 第一行；查询未返回任何行时为 `null`。
    */
-  firstRow(): Promise<
-    | {
-        [P in T[number] as P[0]]: P[1];
-      }
-    | null
-  >;
+  firstRow(): Promise<T | null>;
+  /**
+   * 断言必定返回一行。如果返回行数不等于 1，将抛出错误。
+   */
+  row(): Promise<T>;
+
   /**
    * 读取完整的查询结果，包括行、字段信息、通知和受影响行数。
    *
    * @returns 本次查询的完整结果。
    */
-  results(): Promise<
-    QueryResult<{
-      [P in T[number] as P[0]]: P[1];
-    }>
-  >;
-  /**
-   * 以指定字段的值为键，读取所有行并构建映射。
-   *
-   * @param key 用作映射键的字段名。
-   * @returns 键为字段值、值为对应行的 `Map`。
-   */
-  map<K extends keyof GetObjectRow<T>>(
-    key: K,
-  ): Promise<
-    Map<
-      GetObjectRow<T>[K],
-      {
-        [P in T[number] as P[0]]: P[1];
-      }
-    >
-  >;
+  results(): Promise<QueryResult<T>>;
+  reduce<R>(callback: (accumulator: R, row: T) => R, initialValue: R): Promise<R>;
 
   /**
    * 返回按行读取结果的异步迭代器。
@@ -95,13 +72,7 @@ export interface QueryReader<T extends RowDefined = RowDefined>
    * }
    * ```
    */
-  [Symbol.asyncIterator](): AsyncGenerator<
-    {
-      [P in T[number] as P[0]]: P[1];
-    },
-    QueryResultInfo,
-    void
-  >;
+  [Symbol.asyncIterator](): AsyncGenerator<T, QueryResultInfo, void>;
 }
 
 /**
@@ -126,9 +97,9 @@ export interface MultipleQueryInfoReader {
  * @public
  * @since 0.3.0
  */
-export interface MultipleQueryReader<T extends any[] = unknown[]> extends MultipleQueryInfoReader {
-  last<R>(): Promise<R>;
+export interface MultipleQueryReader extends MultipleQueryInfoReader {
+  last<T>(): Promise<T>;
   lastResults<T>(): Promise<QueryResult<T>>;
-  all(): Promise<T[]>;
-  allResults(): Promise<QueryResult<T[number]>[]>;
+  all<T extends any[]>(): Promise<T[]>;
+  allResults<T extends any[]>(): Promise<QueryResult<T[number]>[]>;
 }

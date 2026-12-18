@@ -57,7 +57,10 @@ test("results() 返回行、字段和完成信息", async ({ conn }) => {
 test("getMap() 使用指定字段构建映射", async ({ conn }) => {
   const rows = await conn
     .query<[["id", number], ["value", string]]>(sql`SELECT * FROM (VALUES (1, 'one'), (2, 'two')) AS values(id, value)`)
-    .map("id");
+    .reduce((acc, item) => {
+      acc.set(item["id"], item);
+      return acc;
+    }, new Map<number, { id: number; value: string }>());
   expect(rows).toEqual(
     new Map([
       [1, { id: 1, value: "one" }],
