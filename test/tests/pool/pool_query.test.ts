@@ -63,3 +63,9 @@ test("queryMultiple() 销毁仍处于事务中的连接", async ({ pool }) => {
   await expect(pool.queryMultiple("BEGIN;SELECT 1/0").execute()).rejects.toThrow();
   expect(pool.totalCount).toBe(0);
 });
+
+test("连接池游标查询", async ({ pool }) => {
+  await using cursor = pool.open(sql`SELECT generate_series(1, 3) as c`);
+  const rows = await Array.fromAsync(cursor.eachRow(2));
+  expect(rows).toEqual([{ c: 1 }, { c: 2 }, { c: 3 }]);
+});

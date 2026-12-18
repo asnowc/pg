@@ -58,7 +58,6 @@ export default class Cursor<T extends RowDefined> implements ICursor<T> {
     checkMaxRow(maxRows);
     const session = await this.#startRead();
     if (!session) {
-      this.#locked = false;
       return { hasMore: false, rows: [], fields: this.#portal.fields ?? [], notices: [] };
     }
     return await this.#read(maxRows, session).finally(() => void (this.#locked = false));
@@ -110,11 +109,10 @@ export default class Cursor<T extends RowDefined> implements ICursor<T> {
     });
   }
 
-  async *eachRow(batchRows: number): AsyncIterable<GetObjectRow<T>> {
+  async *eachRow(batchRows: number): AsyncGenerator<GetObjectRow<T>> {
     checkMaxRow(batchRows);
     const session = await this.#startRead();
     if (!session) {
-      this.#locked = false;
       throw new HandleUnavailableError("Cursor is closed");
     }
     let result: CursorReadResult<GetObjectRow<T>>;

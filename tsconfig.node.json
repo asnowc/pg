@@ -3,7 +3,7 @@
   "compilerOptions": {
     "lib": ["ES2025", "ESNext.Temporal", "ESNext.TypedArrays"],
     "types": ["node", "./src/global.d.ts"],
-    "target": "esnext",
+    "target": "ES2025",
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "allowImportingTsExtensions": true,

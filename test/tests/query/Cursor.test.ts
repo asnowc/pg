@@ -3,6 +3,7 @@ import { createConn, sql, test } from "@test/fixtures/db_connect.ts";
 import { PgDatabaseError, type CursorReadResult } from "@asla/pg";
 import { getRejectError } from "@test/utils/error.ts";
 import { describe } from "node:test";
+import { HandleUnavailableError } from "@/internal/error.ts";
 
 test("按批 read() 并在完成后归还连接", async ({ conn }) => {
   const cursor = conn.open<[["value", number]]>(sql`SELECT generate_series(1, 3) AS value`);
@@ -95,6 +96,7 @@ test("Symbol.asyncDispose() 关闭游标", async ({ conn }) => {
   }
   await expect(conn.query(`SELECT 1`).rowCount()).resolves.toBe(1);
 });
+
 describe("edge cases for Cursor", function () {
   test("parse 失败", async ({ conn }) => {
     const exec = async () => {
@@ -139,5 +141,30 @@ describe("edge cases for Cursor", function () {
 
     await expect(exec(true), "read() 处理了异常，Symbol.asyncDispose 不应抛出异常").resolves.toBeUndefined();
     await expect(exec(false), "异常由 Symbol.asyncDispose 触发，应该抛出异常").rejects.toThrow();
+  });
+  test("游标发生异常后，再次读取应抛出异常", async ({ conn }) => {
+    const cursor = conn.open(sql`SELECT 1/0`);
+    await expect(cursor.readRows(1)).rejects.toThrow();
+    await expect(cursor.readRows(1)).rejects.toThrow();
+  });
+  test("迭代器和 read() 不能同时调用", async ({ conn }) => {
+    const cursor = conn.open(sql`SELECT generate_series(1, 3) AS value`);
+    const iter = cursor.eachRow(1);
+    await iter.next();
+    await expect(cursor.readRows(1)).rejects.toThrow(HandleUnavailableError);
+  });
+  test("read() 不能并行调用", async ({ conn }) => {
+    const cursor = conn.open(sql`SELECT generate_series(1, 3) AS value`);
+    await Promise.all([
+      expect(cursor.readRows(1)).resolves.toHaveLength(1),
+      expect(cursor.readRows(1)).rejects.toThrow(HandleUnavailableError),
+    ]);
+  });
+  test("锁定的游标尝试关闭会销毁连接", async ({ conn }) => {
+    const cursor = conn.open(sql`SELECT generate_series(1, 3) AS value`);
+    const iter = cursor.eachRow(1);
+    await iter.next();
+    await expect(cursor.close()).rejects.toThrow();
+    expect(conn.closed).toBe(true);
   });
 });

@@ -107,7 +107,7 @@ export interface Cursor<T extends RowDefined = RowDefined> extends AsyncDisposab
    * @param batchRows 每批最多读取的行数，必须为大于 `0` 的整数。
    * @returns 按读取顺序逐行产出结果的异步可迭代对象。
    */
-  eachRow(batchRows: number): AsyncIterable<{
+  eachRow(batchRows: number): AsyncGenerator<{
     [P in T[number] as P[0]]: P[1];
   }>;
 }
