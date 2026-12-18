@@ -1,20 +1,22 @@
 import { DB_CONNECT_INFO } from "../utils/db.ts";
-import { PoolHandler, PoolQueryTest, TestQueries } from "../utils/common.ts";
+import { PoolHandler, PoolQueryTest, randomText, TestQueries } from "../utils/common.ts";
+import { connectFromNet, createSqlBuilder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1, QueryableStatement } from "@asla/pg";
 import { PgSession } from "@/protocol.ts";
-import { createTypedSqlStatement } from "@/class/private/sql_statement.ts";
-import { connectPgSession } from "@/protocol/connect_session.ts";
+import { getConnectionSession } from "@/class/PgConnection.ts";
+import { StatementPortal } from "@/protocol.ts";
 
 export const LIB_NAME = "调度模拟";
+const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
 
 class Pool {
   constructor(readonly conn: PgSession[]) {}
   count = 0;
-  async query(sql: string): Promise<any> {
+  async query(queryable: QueryableStatement): Promise<any> {
     const conn = this.conn[this.count++ % this.conn.length];
-    const encoder = createTypedSqlStatement(sql);
-    const promise = conn.queryWriter.extendedQuery(encoder);
+    const portal = new StatementPortal(queryable);
+    conn.queryWriter.parseBindExecute(portal);
     conn.queryWriter.sync();
-    return promise;
+    return await new Promise((resolve, reject) => portal.setListener(resolve, reject));
   }
   async close() {
     await Promise.all(this.conn.map((conn) => conn.close()));
@@ -22,12 +24,14 @@ class Pool {
 }
 async function createPool(size: number) {
   const pool = new Array(size).fill(0).map(async () => {
-    const conn = await Deno.connect({ hostname: DB_CONNECT_INFO.host, port: DB_CONNECT_INFO.port });
-    return connectPgSession(conn, {
+    const conn = await connectFromNet({
       database: DB_CONNECT_INFO.database,
+      hostname: DB_CONNECT_INFO.host,
+      port: DB_CONNECT_INFO.port,
       user: DB_CONNECT_INFO.user,
       password: DB_CONNECT_INFO.password,
     });
+    return getConnectionSession(conn);
   });
   return new Pool(await Promise.all(pool));
 }
@@ -39,13 +43,25 @@ export const poolInfo: PoolHandler<Pool> = {
 
 const queries: TestQueries<Pool> = {
   select: async (client) => {
-    await client.query("select 1 as x");
+    await client.query(sql`select 1 as x`);
   },
   selectArg: async (client) => {
-    await client.query("select 1 as x");
+    await client.query(sql`select ${1} as x`);
   },
   selectArgs: async (client) => {
-    await client.query("select 1 as x");
+    await client.query(sql`select
+      ${1337}::int as int,
+      ${"wat"} as string,
+      ${new Date()}::timestamp with time zone as timestamp,
+      ${null} as null,
+      ${false}::bool as boolean,
+      ${BUFFER_DATA}::bytea as bytea,
+      ${JSON.stringify(JSON_DATA)}::jsonb as json
+    `);
+  },
+  dynamicQuery: async (client) => {
+    const randomColumn = randomText();
+    await client.query(sql`select ${1} as ${sql.raw(randomColumn)}`);
   },
 };
 
@@ -53,3 +69,6 @@ export const poolQueryTest: PoolQueryTest<Pool> = {
   ...queries,
   ...poolInfo,
 };
+
+const BUFFER_DATA = Buffer.from("awesome");
+const JSON_DATA = [{ some: "json" }, { array: "object" }];

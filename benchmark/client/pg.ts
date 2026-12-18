@@ -1,12 +1,7 @@
 import pg, { Client, Pool } from "pg";
 import { DB_CONNECT_INFO } from "../utils/db.ts";
-import { ConnectHandler, PoolHandler, PoolQueryTest, QueryTest, TestQueries } from "../utils/common.ts";
+import { PoolHandler, PoolQueryTest, randomText, TestQueries } from "../utils/common.ts";
 
-async function connect() {
-  const pgClient = new pg.Client(DB_CONNECT_INFO);
-  await pgClient.connect();
-  return pgClient;
-}
 export const LIB_NAME = "pg";
 
 const BUFFER_DATA = Buffer.from("awesome");
@@ -31,21 +26,16 @@ const queries: TestQueries<Client | Pool> = {
       [1337, "wat", new Date().toISOString(), null, false, BUFFER_DATA, JSON.stringify(JSON_DATA)],
     );
   },
-};
-const connInfo: ConnectHandler<Client> = {
-  name: LIB_NAME,
-  connect: async () => await connect(),
-  close: (conn) => conn.end(),
+  dynamicQuery: async (client) => {
+    const randomColumn = randomText();
+    await client.query(`select $1 as ${randomColumn}`, [1]);
+  },
 };
 const poolInfo: PoolHandler<Pool> = {
   name: LIB_NAME,
-  createPool: ({ poolSize }) => new pg.Pool({ ...DB_CONNECT_INFO, max: poolSize }),
+  createPool: ({ poolSize, maxPipeline = 1 }) =>
+    new pg.Pool({ ...DB_CONNECT_INFO, max: poolSize, pipeline: maxPipeline > 1 }),
   closePool: (pool) => pool.end(),
-};
-
-export const queryTest: QueryTest<Client> = {
-  ...queries,
-  ...connInfo,
 };
 
 export const poolQueryTest: PoolQueryTest<Pool> = {

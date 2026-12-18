@@ -1,6 +1,6 @@
 import { PoolQueryTest } from "./common.ts";
 
-export const libraries = ["@asla/pg-node", "postgres", "@asla/pg", "fake2", "pg", "pg-promise", "slonik"] as const;
+export const libraries = ["@asla/pg-node", "postgres", "@asla/pg", "fake2", "pg"] as const;
 export function loadLibrary(name: string): Promise<PoolQueryTest<any>> {
   switch (name) {
     case "postgres":
@@ -25,12 +25,6 @@ export function loadLibrary(name: string): Promise<PoolQueryTest<any>> {
     }
     case "pg": {
       return import("../client/pg.ts").then((mod) => mod.poolQueryTest);
-    }
-    case "pg-promise": {
-      return import("../client/pgPromise.ts").then((mod) => mod.poolQueryTest);
-    }
-    case "slonik": {
-      return import("../client/slonik.ts").then((mod) => mod.poolQueryTest);
     }
     default:
       throw new Error(`Unknown benchmark library: ${name}`);

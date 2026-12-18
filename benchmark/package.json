@@ -6,8 +6,6 @@
     "commander": "^15.0.0",
     "echarts": "^6.1.0",
     "pg": "^8.23.0",
-    "pg-promise": "^12.7.1",
-    "postgres": "^4.3.0",
-    "slonik": "^49.15.0"
+    "postgres": "^4.3.0"
   }
 }
