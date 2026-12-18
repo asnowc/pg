@@ -1,0 +1,28 @@
+{
+  "name": "@asla/pg",
+  "version": "0.2.5",
+  "license": "MIT",
+  "nodeModulesDir": "manual",
+  "tasks": {
+    "publishDry": "deno publish --dry-run --allow-dirty",
+    "bench": "deno run -A deps/bench-cli.ts",
+    "bench:pg-client": "deno task bench run -d 4000 -s @asla/pg,postgres,pg-promise,pg,slonik test/postgresql-client.bench.ts",
+    "bench:primary": "deno task bench run -d 4000 -s @asla/pg,postgres,pg test/postgresql-client.bench.ts",
+    "bench:fake-primary": "deno task bench run -d 4000 -s fake2,postgres,pg test/postgresql-client.bench.ts",
+    "bench:vs-fake": "deno task bench run -d 4000 -s @asla/pg,fake2 test/postgresql-client.bench.ts",
+    "bench:vs-old": "deno task bench run -d 4000 -s @asla/pg-prev,@asla/pg test/postgresql-client.bench.ts"
+  },
+  "imports": {
+    "#abstract": "../src/abstract/mod.ts",
+    "@types/node": "npm:@types/node@^26.5.0",
+    "@asla/pg-prev": "../dist/mod.js",
+    "@asla/pg": "../src/mod.ts",
+    "@/": "../src/"
+  },
+  "test": {
+    "include": []
+  },
+  "compilerOptions": {
+    "lib": ["deno.window"]
+  }
+}

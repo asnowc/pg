@@ -4,3 +4,4 @@ dist
 docs/html
 benchmark/results
 /coverage
+*.tsbuildinfo

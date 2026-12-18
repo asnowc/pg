@@ -1,17 +1,28 @@
 {
   "name": "@asla/pg",
   "version": "0.2.5",
-  "license": "ISC",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "type": "module",
   "main": "./dist/mod.js",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org"
+  },
   "scripts": {
-    "check:type": "tsc --noEmit",
+    "check:type": "tsc -b --noEmit",
     "check:fmt": "oxfmt --check .",
     "check:lint": "oxlint src test",
     "test": "vitest run",
     "ci:test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "build": "rolldown -c"
+    "build": "rolldown -c",
+    "build:dts": "tsc -p tsconfig.build.json"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
@@ -25,9 +36,16 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.29.0",
+      "version": "^12.30.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^26.0.0",
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@12.29.0"
+  "engines": {
+    "node": ">=26"
+  }
 }

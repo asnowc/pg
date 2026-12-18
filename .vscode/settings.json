@@ -1,6 +1,6 @@
 {
   "vitest.runtime": "node",
-  "deno.config": "./deno.json",
-  "deno.enablePaths": ["./benchmark", "./src/platforms/deno"],
+  "deno.config": "./benchmark/deno.json",
+  "deno.enablePaths": ["./benchmark"],
   "editor.defaultFormatter": "oxc.oxc-vscode"
 }
