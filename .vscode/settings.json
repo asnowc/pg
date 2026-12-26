@@ -1,5 +1,13 @@
 {
-  "editor.defaultFormatter": "denoland.vscode-deno",
-  "vitest.runtime": "deno",
-  "deno.codeLens.test": false
+  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "json.schemas": [
+    {
+      "fileMatch": ["**/_meta.json"],
+      "url": "./node_modules/@rspress/core/meta-json-schema.json"
+    },
+    {
+      "fileMatch": ["**/_nav.json"],
+      "url": "./node_modules/@rspress/core/nav-json-schema.json"
+    }
+  ]
 }

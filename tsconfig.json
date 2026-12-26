@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "lib": ["esnext"],
+    "types": [],
+    "target": "esnext",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "files": [],
+  "include": [],
+  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.dev.json" }]
+}

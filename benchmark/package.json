@@ -1,0 +1,24 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:asla-pg": "rm -rf ./asla-pg/dist && cp -r ../dist ./asla-pg/dist",
+    "bench:primary": "cannon run -d 4000 -s @asla/pg,postgres,pg test/postgresql-client.bench.ts",
+    "bench:vs-fake": "cannon run -d 2500 -s @asla/pg,fake2 test/postgresql-client.bench.ts",
+    "bench:vs-old": "cannon run -d 2500 -s @asla/pg-prev,@asla/pg test/postgresql-client.bench.ts",
+    "bench:fake": "cannon run -d 2500 -s fake2,postgres test/postgresql-client.bench.ts",
+    "check:type": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@asla/pg": "link:asla-pg",
+    "@asla/pg-prev": "link:..",
+    "asyncannon": "0.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.0",
+    "postgres": "^4.3.0",
+    "typescript": "^7.1.2"
+  }
+}

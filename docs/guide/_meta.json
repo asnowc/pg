@@ -1,0 +1,49 @@
+[
+  {
+    "type": "file",
+    "name": "index",
+    "label": "快速开始"
+  },
+  {
+    "type": "file",
+    "name": "queries",
+    "label": "查询"
+  },
+  {
+    "type": "file",
+    "name": "cursor",
+    "label": "游标"
+  },
+  {
+    "type": "file",
+    "name": "transaction",
+    "label": "事务"
+  },
+  {
+    "type": "file",
+    "name": "connection",
+    "label": "连接与连接池"
+  },
+  {
+    "type": "custom-link",
+    "link": "/guide/sql/",
+    "label": "SQL 生成器与编解码",
+    "items": [
+      {
+        "type": "custom-link",
+        "link": "/guide/sql/default-codecs",
+        "label": "默认编解码器"
+      },
+      {
+        "type": "custom-link",
+        "link": "/guide/sql/codecs",
+        "label": "编解码器"
+      },
+      {
+        "type": "custom-link",
+        "link": "/guide/sql/queryable",
+        "label": "自定义 Queryable 语句"
+      }
+    ]
+  }
+]
