@@ -134,7 +134,3 @@ export default class Transaction implements ITransaction {
     });
   }
 }
-`Error: Cursor read failed
-    at rewriteReadError (D:/repo/asnowc/pg/src/class/_impl/Cursor.ts:194:10)
-    at D:/repo/asnowc/pg/src/class/_impl/Cursor.ts:108:13
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)`;

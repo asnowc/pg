@@ -1,6 +1,7 @@
 {
   "name": "@asla/pg",
   "version": "0.3.0",
+  "homepage": "https://eavidy.github.io/pg",
   "license": "MIT",
   "repository": {
     "type": "git",

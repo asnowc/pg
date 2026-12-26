@@ -1,20 +1,20 @@
 # @asla/pg
 
-[![JSR version][jsr]][jsr-url]
+[![NPM Version][npm-version]][npm-page]
+![Node Current](https://img.shields.io/node/v/%40asla%2Fpg)
 
-[jsr]: https://jsr.io/badges/@asla/pg
-[jsr-url]: https://jsr.io/@asla/pg
+[npm-version]: https://img.shields.io/npm/v/%40asla%2Fpg
+[npm-page]: https://www.npmjs.com/package/@asla/pg
+[npm-downloads]: https://img.shields.io/npm/:interval/%40asla%2Fpg
 
-支持 Node.js 和 Deno 的 PostgreSQL 客户端。最低支持 PostgreSQL 9.6；
+支持 Node.js 和 Deno 的 PostgreSQL 客户端。
 
 > 要求环境\
 > Node >=26\
 > PostgreSQL >=9.6\
 > 客户端直接使用 PostgreSQL Frontend/Backend Protocol 3.0
 
-## 从源码构建
-
-在仓库根目录运行 `pnpm install --frozen-lockfile` 和 `pnpm build`。构建后可在仓库内通过以下包入口运行示例，或将构建好的包作为本地依赖安装到其他项目。
+For more information, please check out the documentation at https://eavidy.github.io/pg.
 
 ## 建立连接并查询
 
@@ -31,11 +31,10 @@ await using conn = await connectFromNet({
   port: 5432,
   user: "postgres",
   database: "postgres",
-  // 如果服务端要求密码，在此提供 password 或按需返回密码的函数。
+  password: "password",
 });
 
-const value = 42;
-const statement = sql<[["value", number]]>`SELECT ${value}::int4 AS value`;
+const statement = sql<[["value", number]]>`SELECT ${42}::int4 AS value`;
 const row = await conn.query(statement).row(); // { value: 42 }
 ```
 
