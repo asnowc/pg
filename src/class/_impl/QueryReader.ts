@@ -1,4 +1,4 @@
-import type { GetObjectRow, QueryReader as IQueryReader, QueryResult, QueryResultInfo } from "@/interface/Query.ts";
+import type { QueryReader as IQueryReader, QueryResult, QueryResultInfo } from "@/interface/Query.ts";
 import { MaybePromise, processMaybePromise } from "@internal/AsyncAble.ts";
 import { PgSession, StatementPortal, isQueryableStatement, PortalSuccessResult } from "@/protocol.ts";
 import { QueryOptions, SqlStatement } from "@/interface/Query.ts";
@@ -10,7 +10,7 @@ export type GetPgSession = () => MaybePromise<PgSession>;
 export default class QueryReader<T = unknown> implements IQueryReader<T> {
   constructor(
     getSession: GetPgSession,
-    onRelease: (session: PgSession) => void,
+    onRelease: (session: PgSession) => void | Promise<unknown>,
     queryable: SqlStatement | QueryableStatement,
     options?: QueryOptions,
   ) {
@@ -22,7 +22,7 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
       this.firstRow = this.#noDecoder;
     }
   }
-  #onRelease: (session: PgSession) => void;
+  #onRelease: (session: PgSession) => void | Promise<unknown>;
   #portal: StatementPortal<T>;
   #getSession?: GetPgSession;
   #send<T>(handler: (session: PgSession) => Promise<T>) {
@@ -32,8 +32,9 @@ export default class QueryReader<T = unknown> implements IQueryReader<T> {
     this.#getSession = undefined;
     return processMaybePromise(getSession(), (session) => {
       const promise = handler(session);
-      this.#onRelease(session);
-      return promise;
+      const sync = this.#onRelease(session);
+      if (!sync) return promise;
+      return Promise.all([promise, sync.catch(() => {})]).then(([result]) => result);
     });
   }
   #noDecoder() {

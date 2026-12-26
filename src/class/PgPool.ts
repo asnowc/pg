@@ -218,8 +218,8 @@ export class PgPool implements QueryOperation, AsyncDisposable {
     return new QueryReader(
       this.#getSession,
       (session) => {
-        session.queryWriter.sync();
         this.#core.pipeline.add(session);
+        return waitForSync(session);
       },
       queryable,
       options,
@@ -257,3 +257,7 @@ export type PoolQueryOptions = QueryOptions & {
   /** 覆盖池的默认流水线深度；大于 1 时允许复用繁忙连接，Infinity 不限制。 */
   maxPipeline?: number;
 };
+
+function waitForSync(session: PgSession) {
+  return new Promise((resolve, reject) => session.queryWriter.sync(resolve, reject));
+}
