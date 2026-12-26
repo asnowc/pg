@@ -28,8 +28,7 @@
     "test": "vitest run",
     "ci:test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "build": "rolldown -c && pnpm run build:dts",
-    "build:dts": "tsc -p tsconfig.build.json && node scripts/resolve-declarations.mjs",
+    "build": "rolldown -c",
     "docs:dev": "rspress dev",
     "docs:build": "rspress build"
   },

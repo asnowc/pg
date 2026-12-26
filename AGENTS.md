@@ -38,7 +38,7 @@
 - 除认证测试外，连接与连接池测试从 [test/fixtures/db_connect.ts](./test/fixtures/db_connect.ts) 获取 `PgConnection`，
   不要重复建立连接。
 - 新增连接资源的测试必须在 teardown 中释放，并保留连接池借出数量检查。
-- 验证入口使用 `pnpm check:type`、`pnpm check:fmt`、`pnpm check:lint` 和 `pnpm test`；要验证打包时运行 `pnpm build` 及 `pnpm build:dts`。
+- 验证入口使用 `pnpm check:type`、`pnpm check:fmt`、`pnpm check:lint` 和 `pnpm test`；要验证打包时运行 `pnpm build`。
 
 ## 其他索引
 

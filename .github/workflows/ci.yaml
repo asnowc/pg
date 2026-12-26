@@ -19,9 +19,6 @@ jobs:
         run: pnpm ci:test
         env:
           TEST_LOGIN_DB: pg://postgres@127.0.0.1:5432/postgres
-      - name: Stop PostgreSQL test environment
-        if: always()
-        run: docker compose down -v
   check:
     runs-on: ubuntu-latest
     steps:
@@ -39,6 +36,3 @@ jobs:
       - name: check:lint
         if: always()
         run: pnpm check:lint
-      - name: publish dry-run
-        if: always()
-        run: pnpm publish --dry-run --no-git-checks

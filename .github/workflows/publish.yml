@@ -62,9 +62,7 @@ jobs:
         with:
           require-lockfile: true
       - name: Build package
-        run: |
-          pnpm build
-          pnpm build:dts
+        run: pnpm build
       - name: Pack package
         id: pack
         uses: changesets/action/pack@v2.1.1

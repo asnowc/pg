@@ -14,7 +14,7 @@
 
 ## 从源码构建
 
-在仓库根目录运行 `pnpm install --frozen-lockfile`、`pnpm build` 和 `pnpm build:dts`。构建后可在仓库内通过以下包入口运行示例，或将构建好的包作为本地依赖安装到其他项目。Deno 执行连接示例时需要目标数据库地址的网络访问权限。
+在仓库根目录运行 `pnpm install --frozen-lockfile` 和 `pnpm build`。构建后可在仓库内通过以下包入口运行示例，或将构建好的包作为本地依赖安装到其他项目。
 
 ## 建立连接并查询
 
