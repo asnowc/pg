@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   select-mode:
-    if: github.repository == 'asnowc/pg'
+    if: github.repository_owner == 'eavidy'
     runs-on: ubuntu-latest
     permissions:
       contents: read
