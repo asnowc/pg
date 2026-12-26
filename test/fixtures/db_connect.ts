@@ -1,48 +1,106 @@
 import { test as viTest } from "vitest";
-import { DbManage, DbQueryPool, parserDbConnectUrl, PgDbQueryPool } from "@asla/pg";
+import { connectFromNet, CreatePoolOptions, type PgConnection, PgPool, SingleQueryOperation } from "@asla/pg";
+import { createSqlBuilder, JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1 } from "@asla/pg/sql";
 import process from "node:process";
+import { DB_CONNECT_INFO, PUBLIC_DB_CONNECT_INFO } from "@test/utils/db.ts";
+import { PgSession } from "@/protocol.ts";
+import { transferPgConnection } from "@/class/PgConnection.ts";
+
 export interface BaseContext {
-  emptyDbPool: DbQueryPool;
+  emptyDbPool: PgPool;
+  conn: PgConnection;
+  pool: PgPool;
+  session: PgSession;
 }
 const VITEST_WORKER_ID = +process.env.VITEST_WORKER_ID!;
-const DB_CONNECT_INFO = getConfigEnv(process.env);
+let databaseSequence = 0;
 
 export const test = viTest.extend<BaseContext>({
   async emptyDbPool({}, use) {
-    const dbName = "test_empty_" + VITEST_WORKER_ID;
-
-    const manage = await getManage();
+    const databaseName = `test_empty_${VITEST_WORKER_ID}_${databaseSequence++}`;
+    await createDb(databaseName);
+    const dbPool = new PgPool({ create: () => connectFromNet({ ...DB_CONNECT_INFO, database: databaseName }) });
     try {
-      await manage.recreateDb(dbName);
+      await use(dbPool);
     } finally {
-      await manage.close();
+      const useCount = dbPool.totalCount - dbPool.idleCount;
+      await dbPool.close();
+      await clearDropDb(databaseName);
+      if (useCount !== 0) throw new Error("存在未释放的连接");
     }
-    const dbPool = new PgDbQueryPool({ ...DB_CONNECT_INFO, database: dbName });
-
-    dbPool.open();
+  },
+  async session({ conn }, use) {
+    const session = transferPgConnection(conn);
+    await use(session);
+  },
+  async conn({}, use) {
+    await using connection = await connectFromNet(PUBLIC_DB_CONNECT_INFO);
+    await use(connection);
+  },
+  async pool({}, use) {
+    await using dbPool = new PgPool({
+      create: () => connectFromNet(PUBLIC_DB_CONNECT_INFO),
+    });
     await use(dbPool);
-    const useCount = dbPool.totalCount - dbPool.idleCount;
-    await dbPool.close(true);
-
-    await clearDropDb(dbName);
-    if (useCount !== 0) throw new Error("存在未释放的连接");
   },
 });
-function getConfigEnv(env: Record<string, string | undefined>) {
-  const url = env["TEST_LOGIN_DB"];
-  if (!url) throw new Error("缺少 TEST_LOGIN_DB 环境变量");
-  return parserDbConnectUrl(url);
-}
+
 async function clearDropDb(dbName: string) {
-  try {
-    const manage = await getManage();
-    await manage.dropDb(dbName);
-    await manage.close();
-  } catch (error) {
-    console.error(`清理用于测试的数据库 ${dbName} 失败`, error);
-  }
+  await using connection = await connectFromNet(DB_CONNECT_INFO);
+  await connection.queryMultiple(`DROP DATABASE IF EXISTS ${quoteIdentifier(dbName)}`).execute();
 }
 
-function getManage() {
-  return DbManage.connect(DB_CONNECT_INFO);
+async function createDb(dbName: string) {
+  await using connection = await connectFromNet(DB_CONNECT_INFO);
+  await connection.queryMultiple(`DROP DATABASE IF EXISTS ${quoteIdentifier(dbName)}`).execute();
+  await connection.queryMultiple(`CREATE DATABASE ${quoteIdentifier(dbName)} ENCODING 'UTF8'`).execute();
+}
+
+function quoteIdentifier(value: string) {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+export function createPool(options?: Omit<CreatePoolOptions, "create">) {
+  const dbPool = new PgPool({
+    ...options,
+    create: () => connectFromNet(PUBLIC_DB_CONNECT_INFO),
+  });
+  return dbPool;
+}
+export function createConn() {
+  return connectFromNet(PUBLIC_DB_CONNECT_INFO);
+}
+
+export const PUBLIC_TABLE = {
+  name: "test_public",
+  columns: {
+    id: "id",
+    c: "c",
+  },
+};
+
+export const sql = createSqlBuilder(JS_DATA_ENCODER_V1, PG_DATA_DECODER_V1);
+
+export async function getPublicTestTableById(conn: SingleQueryOperation, id: string | number): Promise<string | null> {
+  const statement = sql.create(`SELECT * FROM ${PUBLIC_TABLE.name} WHERE ${PUBLIC_TABLE.columns.id} = '${id}'`);
+  const result = await conn.query<[["id", number], ["c", string]]>(statement).firstRow();
+  if (!result) return result;
+  return result.c;
+}
+export function createPublicTestTable(conn: SingleQueryOperation) {
+  return conn
+    .query(
+      `CREATE TABLE IF NOT EXISTS ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.id} SERIAL PRIMARY KEY, ${PUBLIC_TABLE.columns.c} VARCHAR)`,
+    )
+    .execute();
+}
+export function insetPublicTable(data: string[]) {
+  const values = data.map((d) => `('${d}')`).join(",");
+  return sql.create<[["id", number], ["c", string]]>(
+    `INSERT INTO ${PUBLIC_TABLE.name} (${PUBLIC_TABLE.columns.c}) VALUES ${values} RETURNING *`,
+  );
+}
+export async function insertTestTable(conn: SingleQueryOperation, data: string): Promise<number> {
+  const result = await conn.query(insetPublicTable([data])).firstRow();
+  if (!result) throw new Error("插入失败");
+  return result!.id;
 }

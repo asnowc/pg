@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2025", "ESNext.Temporal", "ESNext.TypedArrays"],
+    "types": ["node", "./src/global.d.ts"],
+    "target": "ES2025",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@test/*": ["./test/*"],
+      "@asla/pg": ["./src/mod.ts"],
+      "@asla/pg/sql": ["./src/sql.ts"],
+      "@internal/*": ["./src/internal/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "benchmark"]
+}

@@ -1,24 +1,92 @@
-name: Publish
+name: Publish to npm
+
 on:
   push:
-    tags:
-      - v*
+    branches: [main]
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
+
+concurrency:
+  group: publish-npm-${{ github.ref }}
 
 jobs:
-  check:
-    if: ${{github.repository_owner=='asnowc'}}
+  select-mode:
+    if: github.repository == 'asnowc/pg'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.changesets.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.changesets.outputs.publish-plan-artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-      - uses: denoland/setup-deno@v2
+      - uses: actions/checkout@v6
         with:
-          deno-version: ^2
-          cache: true
-      - run: deno ci
-      - name: Publish
-        run: deno publish
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          require-lockfile: true
+      - name: Select Changesets mode
+        id: changesets
+        uses: changesets/action/select-mode@v2.1.1
+
+  version:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          require-lockfile: true
+      - name: Create or update version PR
+        uses: changesets/action/version@v2.1.1
+
+  pack:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          require-lockfile: true
+      - name: Build package
+        run: |
+          pnpm build
+          pnpm build:dts
+      - name: Pack package
+        id: pack
+        uses: changesets/action/pack@v2.1.1
+        with:
+          publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          require-lockfile: true
+      - name: Publish to npm and push version tag
+        uses: changesets/action/publish@v2.1.1
+        with:
+          pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+          push-git-tags: true
+          create-github-releases: false

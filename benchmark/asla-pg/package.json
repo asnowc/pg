@@ -1,0 +1,11 @@
+{
+  "name": "@asla/pg-prev",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./dist/mod.js",
+    "./sql": "./dist/sql.js",
+    "./for-test": "./dist/for-test.js",
+    "./platform": "./dist/platform.js"
+  }
+}

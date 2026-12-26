@@ -1,0 +1,66 @@
+{
+  "name": "@asla/pg",
+  "version": "0.2.5",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eavidy/pg.git"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/mod.js",
+    "./sql": "./dist/sql.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org"
+  },
+  "scripts": {
+    "check:type": "tsc -b --noEmit",
+    "check:fmt": "oxfmt --check .",
+    "check:lint": "oxlint src test",
+    "test": "vitest run",
+    "ci:test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "build": "rolldown -c && pnpm run build:dts",
+    "build:dts": "tsc -p tsconfig.build.json",
+    "docs:dev": "rspress dev",
+    "docs:build": "rspress build"
+  },
+  "dependencies": {
+    "pg-types": "2.2.0"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.2.0",
+    "@rspress/core": "^2.2.0",
+    "@rspress/plugin-typedoc": "^2.2.0",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "rolldown": "^1.5.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^12.30.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^26.15.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

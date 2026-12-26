@@ -1,0 +1,207 @@
+import { MessageParsers } from "./parsers/MessageParser.ts";
+import { BackendMessageCode, PgTransactionStatus } from "./const.ts";
+import { InternalError } from "@internal/error.ts";
+import { decodeError, decodeNotice, decodeNotification, decodeParameterStatus, decodeReadyForQuery } from "./decode.ts";
+import { PgDatabaseError, PreviousQueryError } from "@/error.ts";
+import type { QueryWriteQueue } from "./MessageWriteQueue.ts";
+import { CountLinkList, eachLink, Link } from "@internal/LinkList.ts";
+import { QueryPortal, CloseReceiver, EmptyReceiver, SyncReceiver, ReceiverType } from "./QueryPortal.ts";
+
+type ResultReceiver = QueryPortal | EmptyReceiver | CloseReceiver | SyncReceiver;
+
+const MSCode = BackendMessageCode;
+
+export class QueryReadQueue {
+  constructor(private onIdle?: () => void) {}
+  private link = new CountLinkList<ResultReceiver>();
+  get head(): Link<ResultReceiver> | undefined {
+    return this.link.head;
+  }
+  autoSyncOnError = false;
+  /** 如果存在，表示需要 Sync */
+  error?: Error;
+  /** 已入队但尚未到达对应 ReadyForQuery 的查询数。 */
+  pendingQueyNumber = 0;
+  private completedQueryNumber = 0;
+  push(receiver: ResultReceiver): void {
+    this.link.push(receiver);
+    if (receiver.taskType !== ReceiverType.Sync) this.pendingQueyNumber++;
+  }
+  private shift(): void {
+    if (this.link.head!.taskType !== ReceiverType.Sync) this.completedQueryNumber++;
+    this.link.shift();
+  }
+  private clear(): void {
+    this.link.clear();
+    this.pendingQueyNumber = 0;
+    this.completedQueryNumber = 0;
+  }
+  enqueueSync(resolve?: (status: PgTransactionStatus) => void, reject?: (error: unknown) => void): void {
+    this.push({ taskType: ReceiverType.Sync, resolve, reject });
+    this.error = undefined;
+  }
+  init(parsers: MessageParsers, queryWrite: QueryWriteQueue) {
+    this.initLifecycleMessageListener(parsers);
+    this.initQueryMessageListener(parsers, queryWrite);
+  }
+  /**  返回是否成功找到 sync 节点  */
+  private rejectQueueToSync(error: Error): boolean {
+    while (this.head) {
+      if (this.head.taskType === ReceiverType.Sync) return true;
+      rejectReceiver(this.head, error);
+      this.shift();
+    }
+    this.error = error;
+    return false;
+  }
+  private initQueryMessageListener(parsers: MessageParsers, queryWrite: QueryWriteQueue) {
+    parsers.set(MSCode.DataRow, (reader, remaining) => this.getPortal().dataRow(reader, remaining));
+
+    parsers.set(MSCode.NoData, () => {
+      const current = this.getReceiver();
+      switch (current.taskType) {
+        case ReceiverType.ExtendedQuery:
+        case ReceiverType.SimpleQuery:
+        case ReceiverType.EndTransaction:
+        case ReceiverType.StartTransaction:
+          return;
+        default:
+          throw new InternalError("Received NoData without a pending query that accepts a result description");
+      }
+    });
+
+    parsers.setFullParser(MSCode.CommandComplete, (body) => {
+      const current = this.getReceiver();
+      switch (current.taskType) {
+        case ReceiverType.SimpleQuery:
+          current.commandComplete(body);
+          current.reset();
+          break;
+        case ReceiverType.ExtendedQuery:
+          current.commandComplete(body);
+          this.shift();
+          break;
+        case ReceiverType.EndTransaction:
+        case ReceiverType.StartTransaction:
+          this.shift();
+          break;
+
+        default:
+          throw new InternalError("Received CommandComplete without a matching query or transaction command");
+      }
+    });
+    parsers.set(MSCode.PortalSuspended, () => {
+      const current = this.getPortal();
+      current.portalSuspended();
+    });
+    parsers.set(MSCode.EmptyQueryResponse, () => this.getPortal().emptyQueryResponse());
+    parsers.setFullParser(MSCode.ErrorResponse, (body) => {
+      const next = this.head;
+      if (!next) throw new InternalError("Received ErrorResponse without a pending PostgreSQL operation");
+      this.shift();
+      const error = new PgDatabaseError(decodeError(body));
+      rejectReceiver(next, error);
+
+      const afterError = new PreviousQueryError({ cause: error });
+      // PostgreSQL drops the rest of this extended segment, including transaction control.
+      const existSync = this.rejectQueueToSync(afterError);
+      if (!existSync && this.autoSyncOnError) queryWrite.sync();
+    });
+    parsers.set(MSCode.RowDescription, (reader, remaining) => {
+      this.getPortal().rowDescription(reader, remaining);
+    });
+
+    // 匹配 SYNC
+    parsers.setFullParser(MSCode.ReadyForQuery, (body) => {
+      let current = this.getReceiver();
+
+      if (current.taskType === ReceiverType.SimpleQuery) {
+        this.shift();
+        current = this.getReceiver();
+      }
+      if (current.taskType !== ReceiverType.Sync) {
+        throw new InternalError("Received ReadyForQuery without a matching query or Sync boundary");
+      }
+
+      this.shift();
+      const status = decodeReadyForQuery(body);
+      this.pendingQueyNumber -= this.completedQueryNumber;
+      this.completedQueryNumber = 0;
+      if (!this.head) this.onIdle?.();
+      current.resolve?.(status);
+    });
+
+    parsers.set(MSCode.ParseComplete, (body) => {
+      const current = this.getReceiver();
+      if (current.taskType === ReceiverType.ExtendedQuery) current.parseCompleted = true;
+    });
+    parsers.set(MSCode.BindComplete, (body) => {
+      const current = this.getReceiver();
+      if (current.taskType === ReceiverType.ExtendedQuery) current.bindCompleted = true;
+    });
+    parsers.set(MSCode.CloseComplete, (body) => {
+      let current = this.getReceiver();
+      if (current.taskType === ReceiverType.ExtendedQuery) {
+        this.shift();
+        current = this.getReceiver();
+      }
+      switch (current.taskType) {
+        case ReceiverType.CloseStatement:
+        case ReceiverType.ClosePortal:
+          this.shift();
+          current.resolve?.();
+          break;
+        default:
+          throw new InternalError("Received CloseComplete without a pending portal or statement close");
+      }
+    });
+  }
+  private getReceiver(): ResultReceiver {
+    const receiver = this.head;
+    if (!receiver) throw new InternalError("Received a PostgreSQL response without a pending operation");
+    return receiver;
+  }
+
+  private getPortal(): QueryPortal {
+    const query = this.getReceiver();
+    if (!isQueryReceiver(query)) {
+      throw new InternalError("Received a result message for an operation that does not accept query rows or metadata");
+    }
+    return query;
+  }
+  fail(err: Error) {
+    for (const item of eachLink(this.head)) {
+      rejectReceiver(item, err);
+    }
+    this.clear();
+  }
+
+  private initLifecycleMessageListener(parser: MessageParsers) {
+    parser.setFullParser(MSCode.ParameterStatus, (data) => {
+      const { name, value } = decodeParameterStatus(data);
+      this.parameters[name] = value;
+    });
+    parser.setFullParser(MSCode.NotificationResponse, (data) => {
+      const message = decodeNotification(data, new DataView(data.buffer, data.byteOffset, data.byteLength));
+      const asyncData = {
+        processId: message.processId,
+        channel: message.channel,
+        payload: message.payload,
+      };
+    });
+    parser.setFullParser(MSCode.NoticeResponse, (data) => {
+      const fields = decodeNotice(data);
+      const receiver = this.head;
+      if (receiver && isQueryReceiver(receiver)) receiver.notice(fields);
+    });
+  }
+  readonly parameters: Record<string, string> = {};
+}
+
+function isQueryReceiver(receiver: ResultReceiver): receiver is QueryPortal {
+  return receiver.taskType === ReceiverType.ExtendedQuery || receiver.taskType === ReceiverType.SimpleQuery;
+}
+
+function rejectReceiver(receiver: ResultReceiver, error: Error): void {
+  if ("reject" in receiver && receiver.reject) receiver.reject(error);
+}
