@@ -2,7 +2,7 @@
 "@asla/pg": minor
 ---
 
-`0.3.0` 移除旧的抽象查询接口及其 PostgreSQL 适配实现。`src/abstract`、`src/impl` 中的声明不再从包根入口导出；旧连接、查询、连接池、事务和游标 API 不再可用。请按下表迁移到原生 PostgreSQL 协议 API。
+`0.3.0` 移除抽象查询接口及其 PostgreSQL 适配实现。旧连接、查询、连接池、事务和游标 API 不再可用。请按下表迁移到原生 PostgreSQL 协议 API。
 
 | 旧 API | 原生 API |
 | --- | --- |
